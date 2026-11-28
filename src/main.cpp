@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 
+#include "parser/parser.h"
 #include "lexer/lexer.h"
 #include "errors/error_handler.h"
 
@@ -28,8 +29,33 @@ int main()
         return 1;
     }
 
-    // 4. Convert lexer tokens into parser tokens
-    // To be implemented with the TokenAdapter.
+    // SH30: Adds EOF to mark the end of the token stream.
+    Token eofToken;
+    eofToken.type = TokenType::END_OF_FILE;
+    eofToken.lexeme = "$";
+    eofToken.line = line;
+    eofToken.column = col;
+
+    tokenList.push_back(eofToken);
+
+    // =================================
+    // CONNECT LEXER WITH PARSER
+    // =================================
+
+    Parser parser(tokenList.data(), (int)tokenList.size());
+
+    cout << "\nLexer tokens successfully passed to parser.\n";
+
+    outFile << eofToken.line << "\t\t"
+            << eofToken.column << "\t\t"
+            << tokenTypeToString(eofToken.type) << "\t\t"
+            << eofToken.lexeme << "\n";
+
+    cout << "[" << eofToken.line << ":" << eofToken.column << "] "
+         << tokenTypeToString(eofToken.type) << " -> "
+         << eofToken.lexeme << "\n";
+
+    outFile.close();
 
     // 5. Run parser
     // To be implemented.
