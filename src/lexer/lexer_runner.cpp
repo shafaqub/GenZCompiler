@@ -82,38 +82,11 @@ vector<Token> runLexer(const string& filename, ErrorHandler& errorHandler)
         }
 
         Token tok;
-
-        // Identifiers and lowercase keywords.
-        if (ch >= 'a' && ch <= 'z')
+    
+      // Identifiers (starting with lowercase, uppercase, or underscore) and keywords.
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_')
         {
             tok = readIdentifierOrKeyword(code, pos, line, col);
-        }
-
-        // Invalid identifiers beginning with uppercase letters.
-        else if (ch >= 'A' && ch <= 'Z')
-        {
-            tok.type = TokenType::INVALID_IDENTIFIER;
-            tok.line = line;
-            tok.column = col;
-
-            while (pos < totalChar)
-            {
-                char current = code[pos];
-
-                if ((current >= 'a' && current <= 'z') ||
-                    (current >= 'A' && current <= 'Z') ||
-                    (current >= '0' && current <= '9') ||
-                    current == '_')
-                {
-                    tok.lexeme += current;
-                    pos++;
-                    col++;
-                }
-                else
-                {
-                    break;
-                }
-            }
         }
 
         // Whole and decimal numbers.
