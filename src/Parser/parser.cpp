@@ -1249,3 +1249,118 @@ Stmt* Parser::parseContinueStatement()
 
     return node;
 }
+
+// =========================================
+// 1. PARAMETER LIST (Task 3)
+// =========================================
+
+void Parser::parseParameter(FunctionDecl* func)
+{
+    DataType t = parseDataType();
+    Token name = consume(TokenType::IDENTIFIER, "Expected parameter name");
+    func->addParameter(name.lexeme.c_str(), t);
+}
+
+void Parser::parseParameterList(FunctionDecl* func)
+{
+    parseParameter(func);
+
+    while (match(TokenType::COMMA))
+    {
+        parseParameter(func);
+    }
+}
+
+
+// =========================================
+// 2. FUNCTION DECLARATION (Task 4)
+// =========================================
+
+FunctionDecl* Parser::parseFunctionDeclaration()
+{
+    Token kw = consumeKeyword("sidequests", "Expected 'sidequests'");
+    Token name = consume(TokenType::IDENTIFIER, "Expected function name");
+    consume(TokenType::LPAREN, "Expected '('");
+
+    FunctionDecl* func = new FunctionDecl();
+    func->location = SourceLocation(kw.line, kw.column);
+    copyName(func->functionName, name.lexeme);
+
+    if (!check(TokenType::RPAREN))
+    {
+        parseParameterList(func);
+    }
+
+    consume(TokenType::RPAREN, "Expected ')'");
+    consumeKeyword("spits", "Expected 'spits'");
+    func->returnType = parseDataType();
+    func->body = parseBlock();
+
+    return func;
+}
+
+
+// =========================================
+// 3. MAIN BLOCK (Task 2)
+// =========================================
+
+BlockStmt* Parser::parseMainBlock()
+{
+    consumeKeyword("maincharacter", "Expected 'maincharacter'");
+    return parseBlock();
+}
+
+
+// =========================================
+// 4. PROGRAM & TOP-LEVEL DECLARATIONS (Tasks 1 & 5)
+// =========================================
+
+Program* Parser::parseProgram()
+{
+    Token start = consumeKeyword("period", "Expected 'period'");
+    Token name = consume(TokenType::IDENTIFIER, "Expected program name");
+    consume(TokenType::SEMICOLON, "Expected ';'");
+
+    Program* program = new Program();
+    program->location = SourceLocation(start.line, start.column);
+    copyName(program->programName, name.lexeme);
+
+    while (!checkKeyword("maincharacter") && !isAtEnd())
+    {
+        int before = currentIndex;
+
+        if (checkKeyword("sus"))
+        {
+            program->addGlobalDeclaration(parseVariableDeclaration());
+        }
+        else if (checkKeyword("lock"))
+        {
+            program->addGlobalDeclaration(parseConstantDeclaration());
+        }
+        else if (checkKeyword("sidequests"))
+        {
+            program->addFunction(parseFunctionDeclaration());
+        }
+        else
+        {
+            reportError("Expected 'sus', 'lock', 'sidequests', or 'maincharacter'");
+            synchronize();
+        }
+
+        if (currentIndex == before && !isAtEnd())
+        {
+            advance();
+        }
+    }
+
+    if (!checkKeyword("maincharacter"))
+    {
+        reportError("Missing 'maincharacter'");
+        return program;
+    }
+
+    program->mainBlock = parseMainBlock();
+    consume(TokenType::END_OF_FILE, "Expected EOF after maincharacter");
+
+    return program;
+}

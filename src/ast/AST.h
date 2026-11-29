@@ -506,5 +506,4 @@ public:
     bool addGlobalDeclaration(Stmt* declaration);
     bool addFunction(FunctionDecl* function);
 };
-
 #endif

@@ -1,5 +1,8 @@
-
+#include <iostream>
+#include <cstring>
 #include "AST.h"
+using namespace std;
+
 
 
 // ==========================================
