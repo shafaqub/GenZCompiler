@@ -303,6 +303,16 @@ DataType Parser::parseDataType()
 
     reportError("Expected a valid data type");
 
+     // Avoid getting stuck on an invalid token.
+    if (!isAtEnd() &&
+        !check(TokenType::INITIALIZATION_OPERATOR) &&
+        !check(TokenType::SEMICOLON))
+    {
+        advance();
+    }
+
+    //Fallback value after reportinh the syntax error 
+
     return TYPE_WHOLE;
 }
 
@@ -730,32 +740,44 @@ bool Parser::addArgumentToCall(FunctionCallExpr* call)
 
 Stmt* Parser::parseVariableDeclaration()
 {
+    //consumes 'sus'
     Token start = consumeKeyword("sus", "Expected 'sus'");
 
+    //read variable name 
     Token name = consume(TokenType::IDENTIFIER,
                          "Expected variable name");
 
+    //consumes ':'
     consume(TokenType::COLON,
             "Expected ':' after variable name");
 
+    //parse data type 
     DataType type = parseDataType();
 
+    //consume ':='
     consume(TokenType::INITIALIZATION_OPERATOR,
             "Expected ':=' in variable declaration");
 
+    //parse initialization expression
     Expr* initializer = parseExpression();
 
+    //consumes semicolon
     consume(TokenType::SEMICOLON,
             "Expected ';' after variable declaration");
+    //create variabledecl ast node
 
     VariableDecl* node = new VariableDecl();
 
-    copyName(node->name, name.lexeme);
-    node->dataType = type;
-    node->initializer = initializer;
+    strncpy(
+        node->name,
+        name.lexeme,c_str(),
+        MAX_NAME_LENGTH - 1
+    );
 
-    node->location = SourceLocation(start.line, start.column);
+    node->name[MAX_NAME_LENGTH - 1] = '\0';
 
+    node->dataType =dataType;
+    node->initializer=initializer;
     return node;
 }
 
@@ -767,8 +789,10 @@ Stmt* Parser::parseVariableDeclaration()
 
 Stmt* Parser::parseConstantDeclaration()
 {
+    //consumes 'lock'
     Token start = consumeKeyword("lock", "Expected 'lock'");
 
+    //reads constant name 
     Token name = consume(TokenType::IDENTIFIER,
                          "Expected constant name");
 
@@ -787,16 +811,42 @@ Stmt* Parser::parseConstantDeclaration()
 
     ConstantDecl* node = new ConstantDecl();
 
-    copyName(node->name, name.lexeme);
-    node->dataType = type;
-    node->initializer = initializer;
+    strncpy(
+        node->name,
+        name.lexeme,c_str(),
+        MAX_NAME_LENGTH - 1
+    );
 
-    node->location = SourceLocation(start.line, start.column);
+    node->name[MAX_NAME_LENGTH - 1] = '\0';
 
+    node->dataType =dataType;
+    node->initializer=initializer;
+    
     return node;
 }
 
+// =========================================
+// GLOBAL DECLARATION
+// =========================================
 
+Stmt* Parser::parseGlobalDeclaration()
+{
+    if (checkKeyword("sus"))
+    {
+        return parseVariableDeclaration();
+    }
+
+    if (checkKeyword("lock"))
+    {
+        return parseConstantDeclaration();
+    }
+
+    reportError(
+        "Expected a global variable or constant declaration"
+    );
+
+    return nullptr;
+}
 // =========================================
 // ASSIGNMENT STATEMENT
 // Grammar: Identifier = Expression;
@@ -824,7 +874,6 @@ Stmt* Parser::parseAssignment()
 
     return node;
 }
-
 
 // =========================================
 // PRINT STATEMENT
