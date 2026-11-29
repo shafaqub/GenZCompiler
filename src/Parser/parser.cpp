@@ -321,9 +321,11 @@ Expr* Parser::parseExpression()
 // LOGICAL OR
 // =========================================
 
+// LogicalOr -> LogicalAnd { OR LogicalAnd }
+
 Expr* Parser::parseLogicalOr()
 {
-    Expr* expression = parseLogicalAnd();
+    Expr* expr = parseLogicalAnd();
 
     while (check(TokenType::LOGICAL_OPERATOR) &&
            current().lexeme == "or")
@@ -333,14 +335,14 @@ Expr* Parser::parseLogicalOr()
         Expr* right = parseLogicalAnd();
 
         BinaryExpr* node = new BinaryExpr();
-        node->left = expression;
-        node->right = right;
+        node->left = expr;
         node->operation = OP_OR;
+        node->right = right;
 
-        expression = node;
+        expr = node;
     }
 
-    return expression;
+    return expr;
 }
 
 
@@ -348,168 +350,203 @@ Expr* Parser::parseLogicalOr()
 // LOGICAL AND
 // =========================================
 
+// LogicalAnd -> NotExpression { AND NotExpression }
+
 Expr* Parser::parseLogicalAnd()
 {
-    Expr* expression = parseEquality();
+    Expr* expr = parseNotExpression();
 
     while (check(TokenType::LOGICAL_OPERATOR) &&
            current().lexeme == "and")
     {
         advance();
 
-        Expr* right = parseEquality();
+        Expr* right = parseNotExpression();
 
         BinaryExpr* node = new BinaryExpr();
-        node->left = expression;
-        node->right = right;
+        node->left = expr;
         node->operation = OP_AND;
+        node->right = right;
 
-        expression = node;
+        expr = node;
     }
 
-    return expression;
+    return expr;
 }
 
+// NotExpression -> NOT NotExpression
+//                | Equality
 
+Expr* Parser::parseNotExpression()
+{
+    if (check(TokenType::LOGICAL_OPERATOR) &&
+        current().lexeme == "not")
+    {
+        advance();
+
+        UnaryExpr* node = new UnaryExpr();
+        node->operation = OP_NOT;
+        node->operand = parseNotExpression();
+
+        return node;
+    }
+
+    return parseEquality();
+}
 // =========================================
 // EQUALITY OPERATORS
 // =========================================
 
+// Equality -> Relational { == Relational | != Relational }
+
 Expr* Parser::parseEquality()
 {
-    Expr* expression = parseComparison();
+    Expr* expr = parseRelational();
 
     while (check(TokenType::EQUALITY_OPERATOR))
     {
-        Token op = advance();
+        string op = current().lexeme;
+        advance();
 
-        Expr* right = parseComparison();
+        Expr* right = parseRelational();
 
         BinaryExpr* node = new BinaryExpr();
-        node->left = expression;
-        node->right = right;
+        node->left = expr;
 
-        if (op.lexeme == "==")
+        if (op == "==")
             node->operation = OP_EQUAL;
         else
             node->operation = OP_NOT_EQUAL;
 
-        expression = node;
+        node->right = right;
+
+        expr = node;
     }
 
-    return expression;
+    return expr;
 }
-
 
 // =========================================
 // RELATIONAL OPERATORS
 // =========================================
 
-Expr* Parser::parseComparison()
+// Relational -> Additive
+//               { < Additive | <= Additive
+//               | > Additive | >= Additive }
+
+Expr* Parser::parseRelational()
 {
-    Expr* expression = parseTerm();
+    Expr* expr = parseAdditive();
 
     while (check(TokenType::RELATIONAL_OPERATOR))
     {
-        Token op = advance();
+        string op = current().lexeme;
+        advance();
 
-        Expr* right = parseTerm();
+        Expr* right = parseAdditive();
 
         BinaryExpr* node = new BinaryExpr();
-        node->left = expression;
-        node->right = right;
+        node->left = expr;
 
-        if (op.lexeme == "<")
+        if (op == "<")
             node->operation = OP_LESS;
-
-        else if (op.lexeme == "<=")
+        else if (op == "<=")
             node->operation = OP_LESS_EQUAL;
-
-        else if (op.lexeme == ">")
+        else if (op == ">")
             node->operation = OP_GREATER;
-
-        else if (op.lexeme == ">=")
+        else
             node->operation = OP_GREATER_EQUAL;
 
-        expression = node;
+        node->right = right;
+
+        expr = node;
     }
 
-    return expression;
+    return expr;
 }
-
 
 // =========================================
 // ADDITION AND SUBTRACTION
 // =========================================
 
-Expr* Parser::parseTerm()
+// Additive -> Multiplicative
+//             { + Multiplicative | - Multiplicative }
+
+Expr* Parser::parseAdditive()
 {
-    Expr* expression = parseFactor();
+    Expr* expr = parseMultiplicative();
 
     while (check(TokenType::ARITHMETIC_OPERATOR) &&
            (current().lexeme == "+" ||
             current().lexeme == "-"))
     {
-        Token op = advance();
+        string op = current().lexeme;
+        advance();
 
-        Expr* right = parseFactor();
+        Expr* right = parseMultiplicative();
 
         BinaryExpr* node = new BinaryExpr();
-        node->left = expression;
-        node->right = right;
+        node->left = expr;
 
-        if (op.lexeme == "+")
+        if (op == "+")
             node->operation = OP_ADD;
         else
             node->operation = OP_SUBTRACT;
 
-        expression = node;
+        node->right = right;
+
+        expr = node;
     }
 
-    return expression;
+    return expr;
 }
-
 
 // =========================================
 // MULTIPLICATION, DIVISION, MODULUS
 // =========================================
 
-Expr* Parser::parseFactor()
+// Multiplicative -> Unary
+//                   { * Unary | / Unary | % Unary }
+
+Expr* Parser::parseMultiplicative()
 {
-    Expr* expression = parseUnary();
+    Expr* expr = parseUnary();
 
     while (check(TokenType::ARITHMETIC_OPERATOR) &&
            (current().lexeme == "*" ||
             current().lexeme == "/" ||
             current().lexeme == "%"))
     {
-        Token op = advance();
+        string op = current().lexeme;
+        advance();
 
         Expr* right = parseUnary();
 
         BinaryExpr* node = new BinaryExpr();
-        node->left = expression;
-        node->right = right;
+        node->left = expr;
 
-        if (op.lexeme == "*")
+        if (op == "*")
             node->operation = OP_MULTIPLY;
-
-        else if (op.lexeme == "/")
+        else if (op == "/")
             node->operation = OP_DIVIDE;
-
         else
             node->operation = OP_MODULUS;
 
-        expression = node;
+        node->right = right;
+
+        expr = node;
     }
 
-    return expression;
+    return expr;
 }
 
 
 // =========================================
 // UNARY OPERATORS
 // =========================================
+
+// Unary -> MINUS Unary
+//        | Primary
 
 Expr* Parser::parseUnary()
 {
@@ -520,18 +557,6 @@ Expr* Parser::parseUnary()
 
         UnaryExpr* node = new UnaryExpr();
         node->operation = OP_NEGATE;
-        node->operand = parseUnary();
-
-        return node;
-    }
-
-    if (check(TokenType::LOGICAL_OPERATOR) &&
-        current().lexeme == "not")
-    {
-        advance();
-
-        UnaryExpr* node = new UnaryExpr();
-        node->operation = OP_NOT;
         node->operand = parseUnary();
 
         return node;
