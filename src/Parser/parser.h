@@ -3,8 +3,8 @@
 #define PARSER_H
 
 #include <string>
-#include "token.h"
-#include "ast.h"
+#include "../lexer/token.h"
+#include "../ast/ast.h"
 
 using namespace std;
 
@@ -72,6 +72,11 @@ private:
     Stmt* parseBreakStatement();
     Stmt* parseContinueStatement();
 
+    // Parameter and function declaration helpers
+    void parseParameter(FunctionDecl* func);
+    void parseParameterList(FunctionDecl* func);
+    FunctionDecl* parseFunctionDeclaration();
+
 public:
 
     // Constructor
@@ -124,11 +129,14 @@ public:
     void printErrors();
 
 
-     // Main parsing entry points
+    // Main parsing entry points
     Stmt* parseStatement();
     BlockStmt* parseBlock();
     Expr* parseExpression();
 
+    // Program and main block entry points
+    BlockStmt* parseMainBlock();
+    Program* parseProgram();
 };
 
 #endif
