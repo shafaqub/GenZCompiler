@@ -111,20 +111,7 @@ void ErrorHandler::checkToken(const string& tokenType,
     // L002: Invalid Identifier.
     else if (tokenType == "INVALID_IDENTIFIER")
     {
-        int errorOffset = 0;
-
-        // An identifier beginning with uppercase is invalid at its first character.
-        if (!lexeme.empty() &&
-            lexeme[0] >= 'A' && lexeme[0] <= 'Z')
-        {
-            errorOffset = 0;
-        }
-        // An identifier exceeding 20 characters is invalid at character 21.
-        else
-        {
-            errorOffset = 20;
-        }
-
+        int errorOffset = 20;
         caretColumn = column + errorOffset;
 
         addError(
