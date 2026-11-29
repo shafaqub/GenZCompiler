@@ -57,8 +57,8 @@ private:
     void synchronize();
 
     // Individual statement parsers
-    Stmt* parseVariableDeclaration();
-    Stmt* parseConstantDeclaration();
+    Stmt* parseVariableDeclaration();         // also used for type and declaration
+    Stmt* parseConstantDeclaration();        //also used for type and declaration 
     Stmt* parseAssignment();
     Stmt* parsePrintStatement();
     Stmt* parseInputStatement();
@@ -71,6 +71,13 @@ private:
     Stmt* parseForStatement();
     Stmt* parseBreakStatement();
     Stmt* parseContinueStatement();
+
+
+    // Type and Declaration Parsers 
+    // Step 6: Type and Declaration Parsing
+    DataType parseType();
+
+    Stmt* parseGlobalDeclaration();
 
 public:
 
