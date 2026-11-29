@@ -39,6 +39,38 @@ private:
 
     // Safe EOF token if token access goes out of bounds
     Token eofToken;
+    // Expression parsing helpers
+    Expr* parseLogicalOr();
+    Expr* parseLogicalAnd();
+    Expr* parseEquality();
+    Expr* parseComparison();
+    Expr* parseTerm();
+    Expr* parseFactor();
+    Expr* parseUnary();
+    Expr* parsePrimary();
+
+     // Other parsing helpers
+    DataType parseDataType();
+    FunctionCallExpr* parseFunctionCall(Token name);
+    bool addArgumentToCall(FunctionCallExpr* call);
+    void copyName(char* destination, const string& source);
+    void synchronize();
+
+    // Individual statement parsers
+    Stmt* parseVariableDeclaration();
+    Stmt* parseConstantDeclaration();
+    Stmt* parseAssignment();
+    Stmt* parsePrintStatement();
+    Stmt* parseInputStatement();
+    Stmt* parseFunctionCallStatement();
+    Stmt* parseReturnStatement();
+
+    // Control statement parsers
+    Stmt* parseIfStatement();
+    Stmt* parseWhileStatement();
+    Stmt* parseForStatement();
+    Stmt* parseBreakStatement();
+    Stmt* parseContinueStatement();
 
 public:
 
@@ -90,6 +122,12 @@ public:
     int getErrorCount();
 
     void printErrors();
+
+
+     // Main parsing entry points
+    Stmt* parseStatement();
+    BlockStmt* parseBlock();
+    Expr* parseExpression();
 
 };
 
