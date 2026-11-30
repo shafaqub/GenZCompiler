@@ -1,6 +1,7 @@
 
 #include "Semantic.h"
 #include <iostream>
+#include <cstring>
 
 using namespace std;
 
@@ -12,6 +13,9 @@ using namespace std;
 SemanticAnalyzer::SemanticAnalyzer()
 {
     currentExprType = TYPE_EMPTY;
+    loopDepth = 0;
+    currentFunctionReturnType = TYPE_EMPTY;
+    analyzingFunction = false;
 }
 
 
@@ -20,24 +24,45 @@ SemanticAnalyzer::SemanticAnalyzer()
 // =========================================
 
 
+
 void SemanticAnalyzer::analyzeProgram(Program* program)
 {
     if (program == nullptr)
     {
-        cout << "Cannot analyze a null program.\n";
+        cout << "Program error: Cannot analyze a null program.\n";
         return;
     }
 
-    // Insert program name into global scope.
-    symbolTable.insertProgram(program);
+    // Validate the program name.
+    if (program->programName[0] == '\0')
+    {
+        cout << "Program error: Program name cannot be empty.\n";
+        return;
+    }
 
-    // Analyze global declarations.
+    // Register the program name in the global scope.
+    if (!symbolTable.insertProgram(program))
+    {
+        cout << "Program error: Could not register program name '"
+             << program->programName
+             << "' at line "
+             << program->location.line
+             << ", column "
+             << program->location.column
+             << ".\n";
+
+        return;
+    }
+
+    // STEP 1: Register global variables and constants.
     analyzeGlobalDeclarations(program);
 
-    // Analyze function declarations and bodies.
+    // STEP 2: Register function signatures and analyze
+    // function bodies. Keep your completed Step 11
+    // two-pass implementation here.
     analyzeFunctions(program);
 
-    // Analyze main block.
+    // STEP 3: Analyze the mandatory main block.
     analyzeMainBlock(program);
 }
 
@@ -69,6 +94,15 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
         return;
     }
 
+    // Stores which function declarations were
+    // successfully registered.
+    bool registered[MAX_FUNCTIONS] = { false };
+
+
+    // =================================================
+    // PASS 1: REGISTER ALL FUNCTION SIGNATURES
+    // =================================================
+
     for (int i = 0; i < program->functionCount; i++)
     {
         FunctionDecl* function = program->functions[i];
@@ -78,35 +112,207 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
             continue;
         }
 
-        // Create a separate function scope.
-        if (!symbolTable.enterScope())
+        bool validFunction = true;
+
+        // 1. Validate function name.
+        if (function->functionName[0] == '\0')
         {
-            cout << "Maximum scope limit reached.\n";
-            return;
+            cout << "Function error: Function name cannot "
+                 << "be empty at line "
+                 << function->location.line
+                 << ".\n";
+
+            validFunction = false;
         }
 
-        // Insert function parameters.
+        // 2. Validate parameter count.
+        if (function->parameterCount < 0 ||
+            function->parameterCount > MAX_PARAMETERS ||
+            function->parameterCount > MAX_FUNCTION_PARAMETERS)
+        {
+            cout << "Function error: Invalid parameter count "
+                 << "for function "
+                 << function->functionName << ".\n";
+
+            validFunction = false;
+        }
+
+        // 3. Validate return type.
+        if (function->returnType < TYPE_WHOLE ||
+            function->returnType > TYPE_EMPTY)
+        {
+            cout << "Function error: Invalid return type "
+                 << "for function "
+                 << function->functionName << ".\n";
+
+            validFunction = false;
+        }
+
+        // 4. Validate parameter names and types.
+        if (function->parameterCount >= 0 &&
+            function->parameterCount <= MAX_PARAMETERS &&
+            function->parameterCount <= MAX_FUNCTION_PARAMETERS)
+        {
+            for (int j = 0; j < function->parameterCount; j++)
+            {
+                Parameter& parameter = function->parameters[j];
+
+                // Check for an empty parameter name.
+                if (parameter.name[0] == '\0')
+                {
+                    cout << "Function error: Empty parameter "
+                         << "name in function "
+                         << function->functionName << ".\n";
+
+                    validFunction = false;
+                }
+
+                // Check whether the parameter type is valid.
+                if (parameter.dataType < TYPE_WHOLE ||
+                    parameter.dataType > TYPE_EMPTY)
+                {
+                    cout << "Function error: Invalid parameter "
+                         << "type in function "
+                         << function->functionName << ".\n";
+
+                    validFunction = false;
+                }
+
+                // Check for duplicate parameter names.
+                for (int k = 0; k < j; k++)
+                {
+                    if (strcmp(
+                        parameter.name,
+                        function->parameters[k].name) == 0)
+                    {
+                        cout << "M002: Duplicate parameter name '"
+                             << parameter.name
+                             << "' in function "
+                             << function->functionName
+                             << " at line "
+                             << function->location.line
+                             << ".\n";
+
+                        validFunction = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Do not register an invalid function declaration.
+        if (!validFunction)
+        {
+            continue;
+        }
+
+        // 5. Check whether the function name already exists
+        //    in the global scope.
+        if (symbolTable.isDeclaredInCurrentScope(
+            function->functionName))
+        {
+            cout << "M002: Duplicate function or global "
+                 << "declaration '"
+                 << function->functionName
+                 << "' at line "
+                 << function->location.line
+                 << ".\n";
+
+            continue;
+        }
+
+        // 6. Insert the complete function signature.
+        if (symbolTable.insertFunction(function))
+        {
+            registered[i] = true;
+        }
+        else
+        {
+            cout << "Function error: Could not register function "
+                 << function->functionName << ".\n";
+        }
+    }
+
+
+    // =================================================
+    // PASS 2: ANALYZE FUNCTION BODIES
+    // =================================================
+
+    for (int i = 0; i < program->functionCount; i++)
+    {
+        // Analyze only successfully registered functions.
+        if (!registered[i])
+        {
+            continue;
+        }
+
+        FunctionDecl* function = program->functions[i];
+
+        if (function == nullptr)
+        {
+            continue;
+        }
+
+        // 1. Create a separate function scope.
+        if (!symbolTable.enterScope())
+        {
+            cout << "Maximum scope limit reached while "
+                 << "analyzing function "
+                 << function->functionName << ".\n";
+
+            continue;
+        }
+
+        // 2. Insert function parameters into this scope.
         for (int j = 0; j < function->parameterCount; j++)
         {
             Parameter& parameter = function->parameters[j];
 
-           if (!symbolTable.isDeclaredInCurrentScope(parameter.name))
+            if (!symbolTable.insertParameter(
+                parameter.name,
+                parameter.dataType,
+                function->location))
             {
-                symbolTable.insertParameter(
-                    parameter.name,
-                    parameter.dataType,
-                    function->location
-                );
+                cout << "M002: Duplicate parameter declaration '"
+                     << parameter.name
+                     << "' in function "
+                     << function->functionName << ".\n";
+            }
         }
-    }
-        // Analyze the function body without
-        // creating another scope.
+
+        // 3. Analyze the function body using the
+        //    already-created function scope.
+        // Set the current function's return information.
+        currentFunctionReturnType = function->returnType;
+        analyzingFunction = true;
+
+        // Analyze the function body in its existing function scope.
         analyzeBlock(function->body, false);
 
-        // Leave function scope.
+        // Check return completeness for non-empty functions.
+        if (function->returnType != TYPE_EMPTY)
+        {
+            if (!blockAlwaysReturns(function->body))
+            {
+                cout << "M012: Function '"
+                     << function->functionName
+                     << "' may finish without returning a value at line "
+                     << function->location.line
+                     << ", column "
+                     << function->location.column
+                     << ".\n";
+            }
+        }
+
+        // Reset function context.
+        analyzingFunction = false;
+        currentFunctionReturnType = TYPE_EMPTY;
+
+        // 4. Exit the function scope.
         symbolTable.exitScope();
     }
 }
+
 
 
 
@@ -117,24 +323,34 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
 
 void SemanticAnalyzer::analyzeMainBlock(Program* program)
 {
-    if (program == nullptr || program->mainBlock == nullptr)
+    if (program == nullptr)
     {
         return;
     }
 
-    // Create main scope.
+    // The main block is mandatory.
+    if (program->mainBlock == nullptr)
+    {
+        cout << "Program error: Mandatory maincharacter "
+             << "block is missing.\n";
+        return;
+    }
+
+    // Create a separate scope for the main block.
     if (!symbolTable.enterScope())
     {
-        cout << "Maximum scope limit reached.\n";
+        cout << "Maximum scope limit reached while "
+             << "creating main scope.\n";
         return;
     }
 
-    // Main block already has its own scope.
+    // Analyze statements inside maincharacter.
     analyzeBlock(program->mainBlock, false);
 
-    // Leave main scope.
+    // Exit main scope.
     symbolTable.exitScope();
 }
+
 
 
 
@@ -245,6 +461,17 @@ void SemanticAnalyzer::analyzeStatement(Stmt* statement)
     {
         analyzeForStatement(node);
     }
+    else if (BreakStmt* node =
+        dynamic_cast<BreakStmt*>(statement))
+    {
+        analyzeBreakStatement(node);
+    }
+
+    else if (ContinueStmt* node =
+        dynamic_cast<ContinueStmt*>(statement))
+    {
+        analyzeContinueStatement(node);
+    }
 
     else if (BlockStmt* node =
         dynamic_cast<BlockStmt*>(statement))
@@ -252,8 +479,7 @@ void SemanticAnalyzer::analyzeStatement(Stmt* statement)
         analyzeBlock(node);
     }
 
-    // BreakStmt and ContinueStmt will be
-    // handled during control-flow validation.
+    
 }
 
 // ==========================================
@@ -345,7 +571,103 @@ void SemanticAnalyzer::analyzeConstantDeclaration(ConstantDecl* declaration)
         declaration->location
     );
 }
+// ==========================================
+// FUNCTION CALL VALIDATION
+// ==========================================
 
+void SemanticAnalyzer::validateFunctionCall(
+    FunctionCallExpr* call)
+{
+    if (call == nullptr)
+    {
+        currentExprType = TYPE_EMPTY;
+        return;
+    }
+
+    // Search only the global scope for the function.
+    Symbol* functionSymbol = nullptr;
+
+    LookupStatus status =
+        symbolTable.lookupGlobal(
+            call->functionName,
+            functionSymbol
+        );
+
+    // M008: Function not declared.
+    if (status != LOOKUP_FOUND ||
+        functionSymbol == nullptr ||
+        functionSymbol->kind != SYMBOL_FUNCTION)
+    {
+        cout << "M008: Function '"
+             << call->functionName
+             << "' is not declared at line "
+             << call->location.line
+             << ", column "
+             << call->location.column
+             << ".\n";
+
+        currentExprType = TYPE_EMPTY;
+
+        // Still visit the arguments so their expressions
+        // can be checked independently.
+        for (int i = 0; i < call->argumentCount; i++)
+        {
+            analyzeExpression(call->arguments[i]);
+        }
+
+        return;
+    }
+
+    // M009: Incorrect number of arguments.
+    if (call->argumentCount != functionSymbol->parameterCount)
+    {
+        cout << "M009: Function '"
+             << call->functionName
+             << "' expects "
+             << functionSymbol->parameterCount
+             << " argument(s), but "
+             << call->argumentCount
+             << " provided at line "
+             << call->location.line
+             << ", column "
+             << call->location.column
+             << ".\n";
+    }
+
+    // Evaluate and validate every supplied argument.
+    for (int i = 0; i < call->argumentCount; i++)
+    {
+        analyzeExpression(call->arguments[i]);
+
+        DataType argumentType = currentExprType;
+
+        // Only compare arguments that have a corresponding
+        // parameter in the registered function signature.
+        if (i < functionSymbol->parameterCount)
+        {
+            DataType expectedType =
+                functionSymbol->parameterTypes[i];
+
+            if (!isEmptyType(argumentType) &&
+                argumentType != expectedType)
+            {
+                // M010: Function argument type mismatch.
+                cout << "M010: Argument "
+                     << (i + 1)
+                     << " of function '"
+                     << call->functionName
+                     << "' has an incorrect type at line "
+                     << call->location.line
+                     << ", column "
+                     << call->location.column
+                     << ".\n";
+            }
+        }
+    }
+
+    // The call expression has the function's return type.
+    currentExprType = functionSymbol->returnType;
+}
 
 // ==========================================
 //  EXPRESSION & OPERATOR VALIDATION
@@ -490,27 +812,40 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
     }
 
     // 5. Function calls (traverse arguments)
-   // 5. Function calls (traverse arguments + get return type)
-    if (FunctionCallExpr* call = dynamic_cast<FunctionCallExpr*>(expression))
+    // 5. Function calls
+    if (FunctionCallExpr* call =
+        dynamic_cast<FunctionCallExpr*>(expression))
     {
-        for (int i = 0; i < call->argumentCount; i++)
-        {
-            analyzeExpression(call->arguments[i]);
-        }
+        validateFunctionCall(call);
 
-        Symbol* fnSym = nullptr;
-        LookupStatus fnStatus = symbolTable.lookup(call->functionName, fnSym);
+        // Check whether this is a declared EMPTY function.
+        Symbol* functionSymbol = nullptr;
 
-        if (fnStatus == LOOKUP_FOUND && fnSym != nullptr)
+        LookupStatus status =
+            symbolTable.lookupGlobal(
+                call->functionName,
+                functionSymbol
+            );
+
+        if (status == LOOKUP_FOUND &&
+            functionSymbol != nullptr &&
+            functionSymbol->kind == SYMBOL_FUNCTION &&
+            functionSymbol->returnType == TYPE_EMPTY)
         {
-            currentExprType = fnSym->returnType;
-        }
-        else
-        {
+            cout << "M013: Empty function '"
+                 << call->functionName
+                 << "' cannot be used as an expression at line "
+                 << call->location.line
+                 << ", column "
+                 << call->location.column
+                 << ".\n";
+
             currentExprType = TYPE_EMPTY;
         }
+
         return;
     }
+   
 }
 
 // ==========================================
@@ -563,19 +898,56 @@ void SemanticAnalyzer::analyzeAssignment(AssignmentStmt* statement)
 // 11. PRINT STATEMENT
 // =========================================
 
+
 void SemanticAnalyzer::analyzePrintStatement(
     PrintStmt* statement)
 {
-    if (statement == 0)
+    if (statement == nullptr)
+    {
         return;
+    }
 
+    // Validate the expression passed to spilltea.
     analyzeExpression(statement->expression);
+
+    DataType outputType = currentExprType;
+
+    // TYPE_EMPTY means that the expression did not
+    // produce a valid printable value.
+    if (isEmptyType(outputType))
+    {
+        cout << "Output error: spilltea requires a valid "
+             << "printable expression at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
+    }
+
+    // Supported printable types:
+    // WHOLE, DECIMAL, VIBECHECK, LETTER and TEXT.
+    if (outputType != TYPE_WHOLE &&
+        outputType != TYPE_DECIMAL &&
+        outputType != TYPE_VIBECHECK &&
+        outputType != TYPE_LETTER &&
+        outputType != TYPE_TEXT)
+    {
+        cout << "Output error: Unsupported data type in "
+             << "spilltea at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
 }
 
 
 // =========================================
 // 12. INPUT STATEMENT
 // =========================================
+
 
 void SemanticAnalyzer::analyzeInputStatement(
     InputStmt* statement)
@@ -585,13 +957,78 @@ void SemanticAnalyzer::analyzeInputStatement(
         return;
     }
 
+    // Search for the input target in the symbol table.
     Symbol* target = nullptr;
-    LookupStatus status = symbolTable.lookup(statement->variableName, target);
 
-    if (status == LOOKUP_FOUND && target != nullptr && target->isMutable)
+    LookupStatus status =
+        symbolTable.lookup(statement->variableName, target);
+
+    // M001: Identifier was never declared.
+    if (status == LOOKUP_NOT_FOUND)
     {
-        symbolTable.markInitialized(statement->variableName);
+        cout << "M001: Undeclared variable '"
+             << statement->variableName
+             << "' used in lockin at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
     }
+
+    // M007: Identifier was declared in an inaccessible scope.
+    if (status == LOOKUP_INACCESSIBLE)
+    {
+        cout << "M007: Variable '"
+             << statement->variableName
+             << "' is outside its accessible scope at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
+    }
+
+    if (target == nullptr)
+    {
+        return;
+    }
+
+    // Constants cannot be input targets.
+    if (target->kind == SYMBOL_CONSTANT ||
+        !target->isMutable)
+    {
+        cout << "M006: Cannot use lockin with constant or "
+             << "immutable identifier '"
+             << statement->variableName
+             << "' at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
+    }
+
+    // Only variables and parameters can receive input.
+    if (target->kind != SYMBOL_VARIABLE &&
+        target->kind != SYMBOL_PARAMETER)
+    {
+        cout << "Input error: Identifier '"
+             << statement->variableName
+             << "' is not a valid input variable at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
+    }
+
+    // A successful input operation initializes the variable.
+    symbolTable.markInitialized(statement->variableName);
 }
 
 
@@ -602,10 +1039,15 @@ void SemanticAnalyzer::analyzeInputStatement(
 void SemanticAnalyzer::analyzeFunctionCallStatement(
     ExprStmt* statement)
 {
-    if (statement == 0)
+    if (statement == nullptr ||
+        statement->functionCall == nullptr)
+    {
         return;
+    }
 
-    analyzeExpression(statement->functionCall);
+    // A standalone function call may return either
+    // a value or TYPE_EMPTY.
+    validateFunctionCall(statement->functionCall);
 }
 
 
@@ -613,16 +1055,151 @@ void SemanticAnalyzer::analyzeFunctionCallStatement(
 // 14. RETURN STATEMENT
 // =========================================
 
+// ==========================================
+// RETURN STATEMENT VALIDATION
+// ==========================================
+
 void SemanticAnalyzer::analyzeReturnStatement(
     ReturnStmt* statement)
 {
-    if (statement == 0)
+    if (statement == nullptr)
+    {
         return;
+    }
 
+    // Return statements are validated using the
+    // return type of the currently analyzed function.
+    if (!analyzingFunction)
+    {
+        return;
+    }
+
+    // CASE 1: EMPTY FUNCTION
+    if (currentFunctionReturnType == TYPE_EMPTY)
+    {
+        // deliver; is valid in an EMPTY function.
+        if (statement->returnValue == nullptr)
+        {
+            return;
+        }
+
+        // Evaluate the expression even though it is invalid.
+        analyzeExpression(statement->returnValue);
+
+        // M013: EMPTY function cannot return a value.
+        cout << "M013: EMPTY function cannot return "
+             << "a value at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
+    }
+
+    // CASE 2: NON-EMPTY FUNCTION
+    if (statement->returnValue == nullptr)
+    {
+        // M012: Required return value is missing.
+        cout << "M012: Non-empty function requires "
+             << "a return value at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+
+        return;
+    }
+
+    // Evaluate the returned expression.
     analyzeExpression(statement->returnValue);
+
+    DataType actualType = currentExprType;
+
+    // M011: Return type mismatch.
+    if (!isEmptyType(actualType) &&
+        actualType != currentFunctionReturnType)
+    {
+        cout << "M011: Return type does not match "
+             << "the function's declared return type at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+}
+// ==========================================
+// RETURN COMPLETENESS VALIDATION
+// ==========================================
+
+bool SemanticAnalyzer::blockAlwaysReturns(
+    BlockStmt* block)
+{
+    if (block == nullptr)
+    {
+        return false;
+    }
+
+    // A block guarantees a return if at least one
+    // statement in its sequential execution guarantees it.
+    for (int i = 0; i < block->statementCount; i++)
+    {
+        if (statementAlwaysReturns(block->statements[i]))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
+bool SemanticAnalyzer::statementAlwaysReturns(
+    Stmt* statement)
+{
+    if (statement == nullptr)
+    {
+        return false;
+    }
+
+    // A return statement ends the current execution path.
+    if (dynamic_cast<ReturnStmt*>(statement) != nullptr)
+    {
+        return true;
+    }
+
+    // A nested block guarantees a return if it contains
+    // a statement that guarantees a return.
+    if (BlockStmt* block =
+        dynamic_cast<BlockStmt*>(statement))
+    {
+        return blockAlwaysReturns(block);
+    }
+
+    // An IF statement guarantees a return only when:
+    // 1. Its then block always returns.
+    // 2. Its else/cooked block exists.
+    // 3. Its else/cooked block also always returns.
+    if (IfStmt* conditional =
+        dynamic_cast<IfStmt*>(statement))
+    {
+        if (conditional->thenBlock != nullptr &&
+            conditional->elseBlock != nullptr)
+        {
+            return
+                blockAlwaysReturns(conditional->thenBlock) &&
+                blockAlwaysReturns(conditional->elseBlock);
+        }
+
+        // No cooked block means the condition can be false
+        // and execution can continue without returning.
+        return false;
+    }
+
+    // Loops are not guaranteed to execute, so a return
+    // inside a loop alone does not guarantee a function return.
+    return false;
+}
 // =========================================
 // 15. IF STATEMENT
 // =========================================
@@ -635,18 +1212,47 @@ void SemanticAnalyzer::analyzeIfStatement(IfStmt* statement)
         return;
     }
 
-    // Analyze condition in the current scope.
+    // =====================================
+    // 1. VALIDATE THE CONDITION
+    // =====================================
+
     analyzeExpression(statement->condition);
 
-    // Then block gets its own scope.
+    // Store the resulting expression type.
+    DataType conditionType = currentExprType;
+
+    // Check whether the condition is a truth value.
+    if (!isEmptyType(conditionType) &&
+        !isTruthType(conditionType))
+    {
+        cout << "M005: Conditional statement "
+             << "requires a truth condition at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+
+    // =====================================
+    // 2. ANALYZE THE THEN BLOCK
+    // =====================================
+
+    // The then block gets its own scope.
     analyzeBlock(statement->thenBlock, true);
 
-    // Else block gets its own scope.
+
+    // =====================================
+    // 3. ANALYZE THE OPTIONAL ELSE BLOCK
+    // =====================================
+
     if (statement->elseBlock != nullptr)
     {
+        // The else block gets a separate scope.
         analyzeBlock(statement->elseBlock, true);
     }
 }
+
 
 
 
@@ -662,17 +1268,37 @@ void SemanticAnalyzer::analyzeWhileStatement(WhileStmt* statement)
         return;
     }
 
+    // 1. Evaluate the while-loop condition.
     analyzeExpression(statement->condition);
 
-    // While body gets its own scope.
+    DataType conditionType = currentExprType;
+
+    // 2. Check whether the condition is a truth value.
+    if (!isEmptyType(conditionType) &&
+        !isTruthType(conditionType))
+    {
+        cout << "M005: While loop condition must be "
+             << "a truth value at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+    // 3. Enter the loop context.
+    loopDepth++;
+
+    // 4. Analyze the loop body in its own scope.
     analyzeBlock(statement->body, true);
+
+    // 5. Exit the loop context.
+    loopDepth--;
 }
 
 
 // =========================================
 // 17. FOR STATEMENT
 // =========================================
-
 
 void SemanticAnalyzer::analyzeForStatement(ForStmt* statement)
 {
@@ -681,34 +1307,114 @@ void SemanticAnalyzer::analyzeForStatement(ForStmt* statement)
         return;
     }
 
-    // Evaluate the starting and ending expressions
-    // in the enclosing scope.
+    // 1. Evaluate the starting expression.
     analyzeExpression(statement->startExpression);
+
+    DataType startType = currentExprType;
+
+    // 2. Evaluate the ending expression.
     analyzeExpression(statement->endExpression);
 
-    // Create loop scope.
+    DataType endType = currentExprType;
+
+    // 3. Validate the starting expression.
+    if (!isEmptyType(startType) &&
+        startType != TYPE_WHOLE)
+    {
+        cout << "Loop error: Starting value of grindset "
+             << "must be TYPE_WHOLE at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+    // 4. Validate the ending expression.
+    if (!isEmptyType(endType) &&
+        endType != TYPE_WHOLE)
+    {
+        cout << "Loop error: Ending value of grindset "
+             << "must be TYPE_WHOLE at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+    // 5. Create a separate loop scope.
     if (!symbolTable.enterScope())
     {
         cout << "Maximum scope limit reached.\n";
         return;
     }
 
-    // Insert loop variable as an initialized whole.
-    symbolTable.insertVariable(
+    // 6. Insert the loop variable as an initialized
+    //    local variable of type TYPE_WHOLE.
+    if (!symbolTable.insertVariable(
         statement->variableName,
         TYPE_WHOLE,
         true,
-        statement->location
-    );
+        statement->location))
+    {
+        cout << "Loop error: Could not declare loop variable '"
+             << statement->variableName << "'.\n";
+    }
 
-    // Analyze body in the loop scope.
+    // 7. Enter the active loop context.
+    loopDepth++;
+
+    // 8. Analyze the loop body in the loop scope.
     analyzeBlock(statement->body, false);
 
-    // Leave loop scope.
+    // 9. Leave the active loop context.
+    loopDepth--;
+
+    // 10. Exit the loop scope.
     symbolTable.exitScope();
 }
 
+// =========================================
+// 18. BREAK STATEMENT
+// =========================================
+void SemanticAnalyzer::analyzeBreakStatement(BreakStmt* statement)
+{
+    if (statement == nullptr)
+    {
+        return;
+    }
 
+    // dip is only valid inside a loop.
+    if (loopDepth <= 0)
+    {
+        cout << "M014: 'dip' can only be used "
+             << "inside a loop at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+}
+// =========================================
+// 19. CONTINUE STATEMENT
+// =========================================
+void SemanticAnalyzer::analyzeContinueStatement(ContinueStmt* statement)
+{
+    if (statement == nullptr)
+    {
+        return;
+    }
+
+    // skip is only valid inside a loop.
+    if (loopDepth <= 0)
+    {
+        cout << "M014: 'skip' can only be used "
+             << "inside a loop at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+}
 // ==========================================
 // SECTION 5: TYPE-CHECKING UTILITIES
 // ==========================================
