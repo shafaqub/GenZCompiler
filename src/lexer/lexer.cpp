@@ -4,7 +4,7 @@
 #include <cctype>
 using namespace std;
 
-Symbol symbolTable[MAX_SYMBOLS];
+LexerSymbol symbolTable[MAX_SYMBOLS];
 int symbolCount = 0;
 int nextAddress = 1000;
 

@@ -11,7 +11,7 @@ using namespace std;
 
 vector<Token> runLexer(const string& filename, ErrorHandler& errorHandler);
 
-struct Symbol
+struct LexerSymbol
 {
     string name;
     string type;

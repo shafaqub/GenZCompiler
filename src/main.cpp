@@ -4,18 +4,70 @@
 #include "parser/parser.h"
 #include "lexer/lexer.h"
 #include "errors/error_handler.h"
+#include "Semantic/Semantic.h"
 
 using namespace std;
 
 const int MAX_TOKENS = 2000;
 
-// Runs syntax analysis on a fixed-size Token array without pointers or vectors
-void runSyntaxAnalysis(Token tokenArray[], int tokenCount)
+void printIndent(ofstream& out, int level)
 {
-    if (tokenArray == 0 || tokenCount <= 0)
+    for (int i = 0; i < level; i++)
+    {
+        out << "  ";
+    }
+}
+
+void saveAstToFile(Program* root, const string& filename)
+{
+    ofstream out(filename); // creates if missing, overwrites on next run
+    if (!out.is_open())
+    {
+        std::cout << "Warning: Could not open " << filename << " for writing.\n";
+        return;
+    }
+
+    if (root == nullptr)
+    {
+        out << "Empty AST\n";
+        out.close();
+        return;
+    }
+
+    out << "Program: " << root->programName << "\n";
+    out << "  Globals (" << root->globalCount << ")\n";
+    for (int i = 0; i < root->globalCount; i++)
+    {
+        out << "    Global[" << i << "]\n";
+    }
+
+    out << "  Functions (" << root->functionCount << ")\n";
+    for (int i = 0; i < root->functionCount; i++)
+    {
+        out << "    Function[" << i << "]\n";
+    }
+
+    if (root->mainBlock != nullptr)
+    {
+        out << "  MainBlock: Present\n";
+    }
+    else
+    {
+        out << "  MainBlock: Missing\n";
+    }
+
+    out.close();
+}
+
+// Runs syntax analysis on a fixed-size Token array without pointers or vectors
+Program* runSyntaxAnalysis(Token tokenArray[], int tokenCount, bool& hasSyntaxError)
+{
+    hasSyntaxError = false;
+    if (tokenArray == nullptr || tokenCount <= 0)
     {
         cout << "\nNo tokens available for syntax analysis.\n";
-        return;
+        hasSyntaxError = true;
+        return nullptr;
     }
 
     Parser parser(tokenArray, tokenCount);
@@ -28,21 +80,24 @@ void runSyntaxAnalysis(Token tokenArray[], int tokenCount)
     {
         parser.printErrors();
         cout << "\nSyntax analysis completed with errors.\n";
+        hasSyntaxError = true;
     }
     else
     {
         cout << "\nSyntax analysis completed successfully.\n";
     }
 
-    if (astRoot != 0)
+    if (astRoot != nullptr)
     {
-        cout << "\nProgram Name : " << astRoot->programName << "\n";
-        cout << "Globals      : " << astRoot->globalCount << "\n";
-        cout << "Functions    : " << astRoot->functionCount << "\n";
-        cout << "Main Block   : "
-             << (astRoot->mainBlock != 0 ? "Present" : "Missing") << "\n";
+        std::cout << "\nProgram Name : " << astRoot->programName << "\n";
+        std::cout << "Globals      : " << astRoot->globalCount << "\n";
+        std::cout << "Functions    : " << astRoot->functionCount << "\n";
+        std::cout << "Main Block   : "
+                  << (astRoot->mainBlock != nullptr ? "Present" : "Missing") << "\n";
+
+        saveAstToFile(astRoot, "ast.txt");
     }
-    delete astRoot;
+    return astRoot;
 }
 
 int main()
@@ -67,19 +122,6 @@ int main()
         return 1;
     }
 
-    // // SH30: Adds EOF to mark the end of the token stream.
-    ofstream outFile("tokens.txt", ios::app);
-    Token eofToken;
-    eofToken.type = TokenType::END_OF_FILE;
-    eofToken.lexeme = "$";
-    // eofToken.line = line;
-    // eofToken.column = col;
-    eofToken.line = tokenList.empty() ? 1 : tokenList.back().line;
-    eofToken.column = tokenList.empty() ? 1 : tokenList.back().column;
-
-    // tokenList.push_back(eofToken);
-
-    // 4. Copy tokens into a fixed-size array for the parser
     int tokenCount = (int)tokenList.size();
     if (tokenCount > MAX_TOKENS)
     {
@@ -92,10 +134,24 @@ int main()
         tokenArray[i] = tokenList[i];
     }
 
+    // parser
+    bool hasSyntaxError = false;
+    Program* astRoot = runSyntaxAnalysis(tokenArray, tokenCount, hasSyntaxError);
+    delete astRoot;
+
+    // //SH30: Adds EOF to mark the end of the token stream.
+    ofstream outFile("tokens.txt", ios::app);
+    Token eofToken;
+    eofToken.type = TokenType::END_OF_FILE;
+    eofToken.lexeme = "$";
+    // eofToken.line = line;
+    // eofToken.column = col;
+    eofToken.line = tokenList.empty() ? 1 : tokenList.back().line;
+    eofToken.column = tokenList.empty() ? 1 : tokenList.back().column;
+
     // =================================
     // CONNECT LEXER WITH PARSER
     // =================================
-    runSyntaxAnalysis(tokenArray, tokenCount);
 
     Parser parser(tokenList.data(), (int)tokenList.size());
 
@@ -110,7 +166,7 @@ int main()
          << tokenTypeToString(eofToken.type) << " -> "
          << eofToken.lexeme << "\n";
 
-    outFile.close();
+    // outFile.close();
 
     // 5. Run parser
     // To be implemented.
