@@ -2,7 +2,7 @@
 #ifndef SEMANTIC_H
 #define SEMANTIC_H
 
-#include "SymbolTabl.h"
+#include "SymbolTable.h"
 #include "../ast/AST.h"
 #include "../errors/error_handler.h"
 

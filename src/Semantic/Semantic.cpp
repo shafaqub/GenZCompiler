@@ -83,6 +83,9 @@ void SemanticAnalyzer::analyzeProgram(Program* program)
 
     // STEP 3: Analyze the mandatory main block.
     analyzeMainBlock(program);
+
+    // STEP 4: Save the complete semantic symbol table.
+    symbolTable.saveToFile("src/output/symboltable.txt");
 }
 
 

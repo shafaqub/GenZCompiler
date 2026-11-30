@@ -1,6 +1,6 @@
-
-#include "SymbolTabl.h"
+#include "SymbolTable.h"
 #include <iostream>
+#include <fstream>
 
 using namespace std;
 
@@ -516,4 +516,78 @@ void SymbolTable::printAllActiveScopes()
             }
         }
     }
+}
+// ==========================================
+// 17. SAVE COMPLETE SYMBOL TABLE TO FILE
+// ==========================================
+
+void SymbolTable::saveToFile(const string& fileName) const
+{
+    // Open in default mode to overwrite previous contents.
+    ofstream outFile(fileName);
+
+    if (!outFile.is_open())
+    {
+        cout << "Warning: Could not save symbol table to "
+             << fileName << "\n";
+        return;
+    }
+
+    outFile << "================ AERIS SYMBOL TABLE ================\n\n";
+
+    outFile << "Scope ID\tParent ID\tName\t\tKind\t\tType"
+            << "\tInitialized\tMutable\n";
+
+    outFile << "--------------------------------------------------------------------------\n";
+
+    for (int i = 0; i < scopeCount; i++)
+    {
+        // Include inactive scopes so function and local
+        // declarations are not lost after scope exit.
+        for (int j = 0; j < scopes[i].symbolCount; j++)
+        {
+            const Symbol& symbol = scopes[i].symbols[j];
+
+            const char* kindName = "UNKNOWN";
+
+            switch (symbol.kind)
+            {
+                case SYMBOL_PROGRAM:
+                    kindName = "PROGRAM";
+                    break;
+
+                case SYMBOL_VARIABLE:
+                    kindName = "VARIABLE";
+                    break;
+
+                case SYMBOL_CONSTANT:
+                    kindName = "CONSTANT";
+                    break;
+
+                case SYMBOL_FUNCTION:
+                    kindName = "FUNCTION";
+                    break;
+
+                case SYMBOL_PARAMETER:
+                    kindName = "PARAMETER";
+                    break;
+            }
+
+            outFile << symbol.scopeId << "\t\t"
+                    << scopes[i].parentScopeId << "\t\t"
+                    << symbol.name << "\t\t"
+                    << kindName << "\t\t"
+                    << static_cast<int>(symbol.dataType) << "\t\t"
+                    << (symbol.initialized ? "Yes" : "No") << "\t\t"
+                    << (symbol.isMutable ? "Yes" : "No")
+                    << "\n";
+        }
+    }
+
+    outFile << "\n=====================================================\n";
+
+    outFile.close();
+
+    cout << "\nSemantic symbol table saved to: "
+         << fileName << "\n";
 }

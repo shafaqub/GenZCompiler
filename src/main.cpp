@@ -72,6 +72,10 @@ int main()
     cout << "       AERIS COMPILER\n";
     cout << "=================================\n";
 
+    // Clear the previous semantic symbol table.
+    ofstream symbolTableFile("src/output/symboltable.txt");
+    symbolTableFile.close();
+
     // 1. Create one shared ErrorHandler.
     ErrorHandler errorHandler;
 

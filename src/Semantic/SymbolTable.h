@@ -4,6 +4,7 @@
 
 #include "../ast/AST.h"
 #include <cstring>
+#include <string>
 
 // ==========================================
 // 1. CONSTANTS
@@ -190,6 +191,9 @@ public:
     // Utility
     void printCurrentScope();
     void printAllActiveScopes();
+
+    // Save the complete symbol table to a file.
+    void saveToFile(const std::string& fileName) const;
 };
 
 #endif
