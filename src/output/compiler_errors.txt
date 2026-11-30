@@ -1,1 +1,3 @@
-No compiler errors found.
+[M007] semantic error: Line 6, Column 14: Variable 'hidden' is outside its accessible scope.
+Found: hidden
+
