@@ -1,6 +1,8 @@
+
 #include <iostream>
 #include <fstream>
 #include <vector>
+
 #include "parser/parser.h"
 #include "lexer/lexer.h"
 #include "errors/error_handler.h"
@@ -10,175 +12,189 @@ using namespace std;
 
 const int MAX_TOKENS = 2000;
 
-void printIndent(ofstream& out, int level)
+// Runs syntax analysis using the shared ErrorHandler.
+Program* runSyntaxAnalysis(
+    Token tokenArray[],
+    int tokenCount,
+    ErrorHandler& errorHandler)
 {
-    for (int i = 0; i < level; i++)
-    {
-        out << "  ";
-    }
-}
-
-void saveAstToFile(Program* root, const string& filename)
-{
-    ofstream out(filename); // creates if missing, overwrites on next run
-    if (!out.is_open())
-    {
-        std::cout << "Warning: Could not open " << filename << " for writing.\n";
-        return;
-    }
-
-    if (root == nullptr)
-    {
-        out << "Empty AST\n";
-        out.close();
-        return;
-    }
-
-    out << "Program: " << root->programName << "\n";
-    out << "  Globals (" << root->globalCount << ")\n";
-    for (int i = 0; i < root->globalCount; i++)
-    {
-        out << "    Global[" << i << "]\n";
-    }
-
-    out << "  Functions (" << root->functionCount << ")\n";
-    for (int i = 0; i < root->functionCount; i++)
-    {
-        out << "    Function[" << i << "]\n";
-    }
-
-    if (root->mainBlock != nullptr)
-    {
-        out << "  MainBlock: Present\n";
-    }
-    else
-    {
-        out << "  MainBlock: Missing\n";
-    }
-
-    out.close();
-}
-
-// Runs syntax analysis on a fixed-size Token array without pointers or vectors
-Program* runSyntaxAnalysis(Token tokenArray[], int tokenCount, bool& hasSyntaxError)
-{
-    hasSyntaxError = false;
     if (tokenArray == nullptr || tokenCount <= 0)
     {
         cout << "\nNo tokens available for syntax analysis.\n";
-        hasSyntaxError = true;
         return nullptr;
     }
 
-    Parser parser(tokenArray, tokenCount);
+    // Pass the shared ErrorHandler to the parser.
+    Parser parser(tokenArray, tokenCount, errorHandler);
 
     cout << "\nLexer tokens successfully passed to parser.\n";
 
+    // Generate the Abstract Syntax Tree.
     Program* astRoot = parser.parseProgram();
 
+    // Display syntax analysis results.
     if (parser.hadError())
     {
-        parser.printErrors();
         cout << "\nSyntax analysis completed with errors.\n";
-        hasSyntaxError = true;
+
+        // Do not pass an invalid AST to semantic analysis.
+        delete astRoot;
+        return nullptr;
     }
     else
     {
         cout << "\nSyntax analysis completed successfully.\n";
     }
 
+    // Display AST information.
     if (astRoot != nullptr)
     {
-        std::cout << "\nProgram Name : " << astRoot->programName << "\n";
-        std::cout << "Globals      : " << astRoot->globalCount << "\n";
-        std::cout << "Functions    : " << astRoot->functionCount << "\n";
-        std::cout << "Main Block   : "
-                  << (astRoot->mainBlock != nullptr ? "Present" : "Missing") << "\n";
+        cout << "\n========== AST SUMMARY ==========\n";
 
-        saveAstToFile(astRoot, "ast.txt");
+        cout << "Program Name : " << astRoot->programName << "\n";
+        cout << "Globals      : " << astRoot->globalCount << "\n";
+        cout << "Functions    : " << astRoot->functionCount << "\n";
+
+        cout << "Main Block   : "
+             << (astRoot->mainBlock != nullptr ? "Present" : "Missing")
+             << "\n";
+
+        cout << "=================================\n";
     }
+
     return astRoot;
+
 }
 
 int main()
 {
-    // 1. Read source code
-    // Handled by the lexer workflow.
+    cout << "=================================\n";
+    cout << "       AERIS COMPILER\n";
+    cout << "=================================\n";
 
-    // 2. Run lexer
+    // 1. Create one shared ErrorHandler.
     ErrorHandler errorHandler;
+
+    // 2. Perform lexical analysis.
+    cout << "\nStarting lexical analysis...\n";
+
     vector<Token> tokenList = runLexer("input_code.txt", errorHandler);
 
-    // 3. Check lexical errors
+    // 3. Check whether lexical analysis produced tokens.
     if (tokenList.empty())
     {
-        cout << "Lexical analysis could not be completed.\n";
+        cout << "\nLexical analysis could not be completed.\n";
         return 1;
     }
 
+    // 4. Stop compilation if lexical errors exist.
     if (errorHandler.hasErrors())
     {
         cout << "\nCompilation stopped due to lexical errors.\n";
+
+        errorHandler.printErrors();
+
         return 1;
     }
 
-    int tokenCount = (int)tokenList.size();
+    cout << "\nLexical analysis completed successfully.\n";
+    cout << "Total tokens generated: " << tokenList.size() << "\n";
+
+    // 5. Check token limit.
+    int tokenCount = static_cast<int>(tokenList.size());
+
     if (tokenCount > MAX_TOKENS)
     {
-        tokenCount = MAX_TOKENS;
+        cout << "\nToken limit exceeded.\n";
+        cout << "Maximum allowed tokens: " << MAX_TOKENS << "\n";
+
+        return 1;
     }
 
-    Token tokenArray[MAX_TOKENS];
+    // 6. Copy tokens into a fixed-size array.
+    vector<Token> tokenArray(MAX_TOKENS);
+
     for (int i = 0; i < tokenCount; i++)
     {
         tokenArray[i] = tokenList[i];
     }
 
-    // parser
-    bool hasSyntaxError = false;
-    Program* astRoot = runSyntaxAnalysis(tokenArray, tokenCount, hasSyntaxError);
-    delete astRoot;
-
-    // //SH30: Adds EOF to mark the end of the token stream.
-    ofstream outFile("tokens.txt", ios::app);
+    // 7. Prepare EOF token for token output.
+    // Parser manages its own fallback EOF token.
     Token eofToken;
+
     eofToken.type = TokenType::END_OF_FILE;
     eofToken.lexeme = "$";
-    // eofToken.line = line;
-    // eofToken.column = col;
-    eofToken.line = tokenList.empty() ? 1 : tokenList.back().line;
-    eofToken.column = tokenList.empty() ? 1 : tokenList.back().column;
+    eofToken.line = tokenList.back().line;
+    eofToken.column = tokenList.back().column;
 
-    // =================================
-    // CONNECT LEXER WITH PARSER
-    // =================================
+    // 8. Save EOF information to tokens.txt.
+    ofstream outFile("src/output/tokens.txt", ios::app);
 
-    Parser parser(tokenList.data(), (int)tokenList.size());
+    if (outFile.is_open())
+    {
+        outFile << eofToken.line << "\t\t"
+                << eofToken.column << "\t\t"
+                << tokenTypeToString(eofToken.type) << "\t\t"
+                << eofToken.lexeme << "\n";
 
-    cout << "\nLexer tokens successfully passed to parser.\n";
+        outFile.close();
+    }
+    else
+    {
+        cout << "\nWarning: Could not open src/output/tokens.txt.\n";
+    }
 
-    outFile << eofToken.line << "\t\t"
-            << eofToken.column << "\t\t"
-            << tokenTypeToString(eofToken.type) << "\t\t"
-            << eofToken.lexeme << "\n";
+    cout << "\nEOF Token: ["
+         << eofToken.line << ":"
+         << eofToken.column << "] "
+         << tokenTypeToString(eofToken.type)
+         << " -> " << eofToken.lexeme << "\n";
 
-    cout << "[" << eofToken.line << ":" << eofToken.column << "] "
-         << tokenTypeToString(eofToken.type) << " -> "
-         << eofToken.lexeme << "\n";
+    // 9. Perform syntax analysis exactly once.
+    cout << "\nStarting syntax analysis...\n";
 
-    // outFile.close();
+    Program* astRoot = runSyntaxAnalysis(
+        tokenArray.data(),
+        tokenCount,
+        errorHandler
+    );
 
-    // 5. Run parser
-    // To be implemented.
 
-    // 6. Print AST
-    // To be implemented.
+    // 10. Perform semantic analysis only if syntax analysis succeeds.
+    if (astRoot != nullptr)
+    {
+        cout << "\nStarting semantic analysis...\n";
 
-    // 7. Run semantic analyzer if parsing succeeds
-    // To be implemented.
+        SemanticAnalyzer* semanticAnalyzer = new SemanticAnalyzer(errorHandler);
 
-    // 8. Display final compiler status
-    cout << "\nLexical analysis completed successfully.\n";
+        semanticAnalyzer->analyzeProgram(astRoot);
 
+        delete semanticAnalyzer;
+        delete astRoot;
+    }
+    else
+    {
+        cout << "\nCompilation stopped due to syntax errors.\n";
+        errorHandler.printErrors();
+        return 1;
+    }
+
+    // Save all compiler diagnostics.
+errorHandler.saveErrors("src/output/compiler_errors.txt");
+
+    // 10. Display final compiler status.
+    cout << "\n=================================\n";
+    cout << "       COMPILER FINISHED\n";
+    cout << "=================================\n";
+
+    if (errorHandler.hasErrors())
+    {
+        cout << "Result: Compilation completed with errors.\n";
+        return 1;
+    }
+
+    cout << "\033[32mCompilation Successful!\033[0m\n";
+    cout << "Lexical, syntax, and semantic analysis completed successfully.\n";
     return 0;
 }

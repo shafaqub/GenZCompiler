@@ -3,12 +3,15 @@
 #define SEMANTIC_H
 
 #include "SymbolTabl.h"
-#include "AST.h"
-#include "token.h"
+#include "../ast/AST.h"
+#include "../errors/error_handler.h"
 
 class SemanticAnalyzer
 {
 private:
+
+    // Shared compiler error handler.
+    ErrorHandler& errorHandler;
 
     // Symbol Table
     SymbolTable symbolTable;
@@ -61,9 +64,18 @@ private:
     bool blockAlwaysReturns(BlockStmt* block);
     bool statementAlwaysReturns(Stmt* statement);
 
+    // Sends semantic errors to the shared compiler error handler.
+    void reportSemanticError(
+        const string& code,
+        const string& message,
+        int line,
+        int column,
+        const string& foundToken = ""
+    );
+
 public:
 
-    SemanticAnalyzer();
+    SemanticAnalyzer(ErrorHandler& handler);
 
     // Main semantic analysis entry point
     void analyzeProgram(Program* program);

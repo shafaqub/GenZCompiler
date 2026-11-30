@@ -1,19 +1,20 @@
 
 #include "error_handler.h"
+#include "error_codes.h"
+
 #include <iostream>
 #include <fstream>
 
 using namespace std;
+
 #define RED "\033[31m"
 #define RESET "\033[0m"
 
-
-// SH18: Finds the exact position of an error inside a malformed number.
+// Finds the exact position of an error inside a malformed number.
 int getNumberErrorOffset(const string& lexeme)
 {
     size_t firstDot = lexeme.find('.');
 
-    // L003: A second decimal point is invalid.
     if (firstDot != string::npos)
     {
         size_t secondDot = lexeme.find('.', firstDot + 1);
@@ -24,7 +25,6 @@ int getNumberErrorOffset(const string& lexeme)
         }
     }
 
-    // L003: Finds letters or underscores inside a number.
     for (int i = 0; i < (int)lexeme.length(); i++)
     {
         char ch = lexeme[i];
@@ -37,13 +37,11 @@ int getNumberErrorOffset(const string& lexeme)
         }
     }
 
-    // L003: Decimal point without a digit after it.
     if (!lexeme.empty() && lexeme.back() == '.')
     {
         return (int)lexeme.length() - 1;
     }
 
-    // L003: Number beginning with a decimal point, such as .5.
     if (!lexeme.empty() && lexeme[0] == '.')
     {
         return 0;
@@ -52,17 +50,14 @@ int getNumberErrorOffset(const string& lexeme)
     return 0;
 }
 
-
-// SH19: Finds the exact position of an invalid character literal.
+// Finds the exact position of an invalid character literal.
 int getCharErrorOffset(const string& lexeme)
 {
-    // L005: Empty character literal: ''
     if (lexeme.length() == 2)
     {
         return 1;
     }
 
-    // L005: More than one character: 'AB'
     if (lexeme.length() > 3 &&
         lexeme[0] == '\'' &&
         lexeme[lexeme.length() - 1] == '\'')
@@ -70,7 +65,6 @@ int getCharErrorOffset(const string& lexeme)
         return 2;
     }
 
-    // L005: Missing closing quote: 'A;
     if (lexeme.length() >= 2 &&
         lexeme[0] == '\'' &&
         lexeme[lexeme.length() - 1] != '\'')
@@ -81,8 +75,7 @@ int getCharErrorOffset(const string& lexeme)
     return 0;
 }
 
-
-// SH20: Detects lexical errors L001-L005 in tokens received from the lexer.
+// Detects lexical errors L001-L006.
 void ErrorHandler::checkToken(const string& tokenType,
                               const string& lexeme,
                               const string& sourceLine,
@@ -92,50 +85,42 @@ void ErrorHandler::checkToken(const string& tokenType,
     int caretColumn = column;
     int caretLength = 1;
 
-    // L001: Invalid Character.
     if (tokenType == "INVALID_CHARACTER")
     {
         addError(
-            "L001",
+            ErrorCodes::L001,
             "Invalid Character",
             lexeme,
             "invalid character '" + lexeme + "'",
             sourceLine,
             line,
             column,
-            caretColumn,
+            column,
             caretLength
         );
     }
-
-    // L002: Invalid Identifier.
     else if (tokenType == "INVALID_IDENTIFIER")
     {
-        int errorOffset = 20;
-        caretColumn = column + errorOffset;
-
+        // The offending character position is supplied by the lexer.
         addError(
-            "L002",
+            ErrorCodes::L002,
             "Invalid Identifier",
             lexeme,
             "invalid identifier '" + lexeme + "'",
             sourceLine,
             line,
-            caretColumn,
-            caretColumn,
+            column,
+            column,
             caretLength
         );
     }
-
-    // L003: Malformed Number.
     else if (tokenType == "INVALID_NUMBER")
     {
         int errorOffset = getNumberErrorOffset(lexeme);
-
         caretColumn = column + errorOffset;
 
         addError(
-            "L003",
+            ErrorCodes::L003,
             "Malformed Number",
             lexeme,
             "malformed number '" + lexeme + "'",
@@ -146,13 +131,10 @@ void ErrorHandler::checkToken(const string& tokenType,
             caretLength
         );
     }
-
-    // L004: Unclosed String.
     else if (tokenType == "UNCLOSED_STRING")
     {
-        // The error is reported at the opening quotation mark.
         addError(
-            "L004",
+            ErrorCodes::L004,
             "Unclosed String",
             lexeme,
             "unclosed string literal",
@@ -163,16 +145,13 @@ void ErrorHandler::checkToken(const string& tokenType,
             caretLength
         );
     }
-
-    // L005: Invalid Character Literal.
     else if (tokenType == "INVALID_CHAR_LITERAL")
     {
         int errorOffset = getCharErrorOffset(lexeme);
-
         caretColumn = column + errorOffset;
 
         addError(
-            "L005",
+            ErrorCodes::L005,
             "Invalid Character Literal",
             lexeme,
             "invalid character literal",
@@ -183,12 +162,10 @@ void ErrorHandler::checkToken(const string& tokenType,
             caretLength
         );
     }
-
-    // L006: Invalid Operator.
     else if (tokenType == "INVALID_OPERATOR")
     {
         addError(
-            "L006",
+            ErrorCodes::L006,
             "Invalid Operator",
             lexeme,
             "invalid operator '" + lexeme + "'",
@@ -201,43 +178,69 @@ void ErrorHandler::checkToken(const string& tokenType,
     }
 }
 
-
-// SH21: Stores one detected lexical error.
+// Stores a lexical error in the common diagnostic collection.
 void ErrorHandler::addError(string code, string name, string lexeme,
                             string message, string sourceLine,
                             int line, int column,
                             int caretColumn, int caretLength)
 {
-    LexicalError error;
+    Diagnostic error;
 
     error.code = code;
     error.name = name;
+    error.category = "lexical";
     error.lexeme = lexeme;
     error.message = message;
     error.sourceLine = sourceLine;
+    error.foundToken = lexeme;
 
     error.line = line;
     error.column = column;
-
     error.caretColumn = caretColumn;
     error.caretLength = caretLength;
 
     errors.push_back(error);
 }
 
-
-// SH22: Prints the source line and exact caret position.
-void printSourceLocation(const LexicalError& error, ostream& output)
+// Stores syntax or semantic diagnostics in the same collection.
+void ErrorHandler::addDiagnostic(const string& code,
+                                 const string& category,
+                                 const string& message,
+                                 int line,
+                                 int column,
+                                 const string& foundToken)
 {
+    Diagnostic error;
+
+    error.code = code;
+    error.category = category;
+    error.message = message;
+    error.foundToken = foundToken;
+    error.lexeme = foundToken;
+
+    error.line = line;
+    error.column = column;
+    error.caretColumn = column;
+    error.caretLength = 1;
+
+    errors.push_back(error);
+}
+
+// Prints source text and its caret when available.
+void printSourceLocation(const Diagnostic& error, ostream& output)
+{
+    if (error.sourceLine.empty())
+    {
+        return;
+    }
+
     output << error.sourceLine << "\n";
 
-    // Moves to the exact column where the error occurred.
     for (int i = 1; i < error.caretColumn; i++)
     {
         output << " ";
     }
 
-    // Prints carets across the error area.
     int length = error.caretLength;
 
     if (length < 1)
@@ -253,74 +256,121 @@ void printSourceLocation(const LexicalError& error, ostream& output)
     output << "\n";
 }
 
-
-// SH23: Displays all detected lexical errors on the console.
+// Displays all diagnostics.
 void ErrorHandler::printErrors()
 {
-    for (const LexicalError& error : errors)
+    if (errors.empty())
+    {
+        cout << "No compiler errors found.\n";
+        return;
+    }
+
+    cout << "\n========== COMPILER ERRORS ==========\n";
+
+    for (const Diagnostic& error : errors)
     {
         cout << RED;
 
-        cout << "input_code.txt:"
-             << error.line << ":"
-             << error.column
-             << ": lexical error: "
-             << error.message << "\n";
+        cout << "[" << error.code << "] "
+             << error.category << " error: "
+             << "Line " << error.line
+             << ", Column " << error.column
+             << ": " << error.message << "\n";
 
-        printSourceLocation(error, cout);
+        if (error.category == "lexical")
+        {
+            printSourceLocation(error, cout);
+        }
+        else if (!error.foundToken.empty())
+        {
+            cout << "Found: " << error.foundToken << "\n";
+        }
 
         cout << RESET;
     }
 
-    if (errors.empty())
-    {
-        cout << "No lexical errors found.\n";
-    }
+    cout << "\nTotal compiler errors: " << errors.size() << "\n";
+    cout << "=====================================\n";
 }
 
-
-// SH24: Saves all detected lexical errors to an output file.
+// Saves all diagnostics to a file.
 void ErrorHandler::saveErrors(const string& filename)
 {
     ofstream fout(filename);
 
     if (!fout.is_open())
     {
-        cerr << "Could not create lexical error file.\n";
+        cerr << "Could not create error report file.\n";
         return;
-    }
-
-    for (const LexicalError& error : errors)
-    {
-        fout << "input_code.txt:"
-             << error.line << ":"
-             << error.column
-             << ": lexical error: "
-             << error.message << "\n";
-
-        printSourceLocation(error, fout);
-
-        fout << "\n";
     }
 
     if (errors.empty())
     {
-        fout << "No lexical errors found.\n";
+        fout << "No compiler errors found.\n";
+        return;
+    }
+
+    for (const Diagnostic& error : errors)
+    {
+        fout << "[" << error.code << "] "
+             << error.category << " error: "
+             << "Line " << error.line
+             << ", Column " << error.column
+             << ": " << error.message << "\n";
+
+        if (error.category == "lexical")
+        {
+            printSourceLocation(error, fout);
+        }
+        else if (!error.foundToken.empty())
+        {
+            fout << "Found: " << error.foundToken << "\n";
+        }
+
+        fout << "\n";
     }
 
     fout.close();
 }
 
-
-// SH25: Checks whether any lexical errors were detected.
+// Checks whether any compiler errors exist.
 bool ErrorHandler::hasErrors()
 {
     return !errors.empty();
 }
 
+// Checks whether errors exist in a specific category.
+bool ErrorHandler::hasErrors(const string& category)
+{
+    for (const Diagnostic& error : errors)
+    {
+        if (error.category == category)
+        {
+            return true;
+        }
+    }
 
-// SH26: Returns the total number of detected lexical errors.
+    return false;
+}
+
+// Returns the total number of compiler errors.
 int ErrorHandler::getErrorCount()
 {
     return (int)errors.size();
+}
+
+// Returns the number of errors in a specific category.
+int ErrorHandler::getErrorCount(const string& category)
+{
+    int count = 0;
+
+    for (const Diagnostic& error : errors)
+    {
+        if (error.category == category)
+        {
+            count++;
+        }
+    }
+
+    return count;
 }

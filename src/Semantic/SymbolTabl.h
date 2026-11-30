@@ -2,7 +2,7 @@
 #ifndef SYMBOL_TABLE_H
 #define SYMBOL_TABLE_H
 
-#include "ast.h"
+#include "../ast/AST.h"
 #include <cstring>
 
 // ==========================================

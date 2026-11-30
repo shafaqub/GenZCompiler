@@ -5,13 +5,14 @@
 #include <string>
 #include "../lexer/token.h"
 #include "../ast/ast.h"
+#include "../errors/error_handler.h"
 
 using namespace std;
 
-// Maximum number of syntax errors stored
+// Maximum number of syntax errors stored by the parser.
 const int MAX_PARSE_ERRORS = 100;
 
-// Stores information about a syntax error
+// Stores information about an individual syntax error.
 struct ParseError
 {
     string message;
@@ -22,7 +23,7 @@ struct ParseError
 class Parser
 {
 private:
-
+    ErrorHandler& errorHandler;
     // Token array received from the lexer
     Token* tokens;
 
@@ -32,14 +33,13 @@ private:
     // Current position in the token array
     int currentIndex;
 
-    // Syntax error storage
+    // Local syntax error storage.
     ParseError errors[MAX_PARSE_ERRORS];
 
     int errorCount;
 
     // Safe EOF token if token access goes out of bounds
     Token eofToken;
-    // Expression parsing helpers
     // Expression parsing helpers
     Expr* parseLogicalOr();
     Expr* parseLogicalAnd();
@@ -82,7 +82,7 @@ private:
 public:
 
     // Constructor
-    Parser(Token* tokenArray, int count);
+    Parser(Token* tokenArray, int count, ErrorHandler& handler);
 
     // =================================
     // TOKEN NAVIGATION FUNCTIONS
@@ -122,11 +122,13 @@ public:
     // ERROR HANDLING
     // =================================
 
-    void reportError(string message);
+    void reportError(string message, string code = "S005");
 
     bool hadError();
 
     int getErrorCount();
+
+
 
     void printErrors();
 

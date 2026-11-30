@@ -11,7 +11,8 @@ using namespace std;
 // 1. CONSTRUCTOR
 // =========================================
 
-Parser::Parser(Token* tokenArray, int count)
+Parser::Parser(Token* tokenArray, int count, ErrorHandler& handler)
+    : errorHandler(handler)
 {
     tokens = tokenArray;
     tokenCount = count;
@@ -201,7 +202,7 @@ bool Parser::isAtEnd()
 // 12. REPORT SYNTAX ERROR
 // =========================================
 
-void Parser::reportError(string message)
+void Parser::reportError(string message, string code)
 {
     if (errorCount >= MAX_PARSE_ERRORS)
     {
@@ -210,13 +211,23 @@ void Parser::reportError(string message)
 
     Token tok = current();
 
+    // Store the syntax error locally.
     errors[errorCount].message = message;
     errors[errorCount].line = tok.line;
     errors[errorCount].column = tok.column;
 
     errorCount++;
-}
 
+    // Also store it in the shared compiler error handler.
+    errorHandler.addDiagnostic(
+        code,
+        "syntax",
+        message,
+        tok.line,
+        tok.column,
+        tok.lexeme
+    );
+}
 
 // =========================================
 // 13. CHECK WHETHER ERRORS EXIST

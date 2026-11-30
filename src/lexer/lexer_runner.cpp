@@ -33,7 +33,7 @@ vector<Token> runLexer(const string& filename, ErrorHandler& errorHandler)
     inFile.close();
 
     // 2. Create token output file.
-    ofstream outFile("tokens.txt");
+    ofstream outFile("src/output/tokens.txt");
 
     if (!outFile.is_open())
     {
@@ -283,15 +283,17 @@ vector<Token> runLexer(const string& filename, ErrorHandler& errorHandler)
     outFile.close();
 
     // 6. Save the symbol table.
-    saveSymbolTable("symbol_table.txt");
+    saveSymbolTable("src/output/symbol_table.txt");
 
     // 7. Display and save lexical errors.
     cout << "\n";
     errorHandler.printErrors();
-    errorHandler.saveErrors("lexical_errors.txt");
+    errorHandler.saveErrors("src/output/lexical_errors.txt");
 
-    cout << "\nProcessing complete.\n";
-    cout << "Check tokens.txt, symbol_table.txt and lexical_errors.txt.\n";
+    // 8. Save all compiler diagnostics.
+    errorHandler.saveErrors("src/output/compiler_errors.txt");
+
+    cout << "Check src/output/tokens.txt, src/output/symbol_table.txt and src/output/lexical_errors.txt.\n";
 
     return tokenList;
 }

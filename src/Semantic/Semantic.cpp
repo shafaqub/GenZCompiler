@@ -1,5 +1,5 @@
-
 #include "Semantic.h"
+#include "../errors/error_codes.h"
 #include <iostream>
 #include <cstring>
 
@@ -10,7 +10,8 @@ using namespace std;
 // 1. CONSTRUCTOR
 // =========================================
 
-SemanticAnalyzer::SemanticAnalyzer()
+SemanticAnalyzer::SemanticAnalyzer(ErrorHandler& handler)
+    : errorHandler(handler)
 {
     currentExprType = TYPE_EMPTY;
     loopDepth = 0;
@@ -18,6 +19,24 @@ SemanticAnalyzer::SemanticAnalyzer()
     analyzingFunction = false;
 }
 
+// Sends semantic errors to the shared compiler error handler.
+void SemanticAnalyzer::reportSemanticError(
+    const string& code,
+    const string& message,
+    int line,
+    int column,
+    const string& foundToken
+)
+{
+    errorHandler.addDiagnostic(
+        code,
+        "semantic",
+        message,
+        line,
+        column,
+        foundToken
+    );
+}
 
 // =========================================
 // 2. MAIN ENTRY POINT
@@ -185,13 +204,14 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
                         parameter.name,
                         function->parameters[k].name) == 0)
                     {
-                        cout << "M002: Duplicate parameter name '"
-                             << parameter.name
-                             << "' in function "
-                             << function->functionName
-                             << " at line "
-                             << function->location.line
-                             << ".\n";
+                        reportSemanticError(
+                            ErrorCodes::M002,
+                            "Duplicate parameter name '" + string(parameter.name) +
+                            "' in function '" + string(function->functionName) + "'.",
+                            function->location.line,
+                            function->location.column,
+                            parameter.name
+                        );
 
                         validFunction = false;
                         break;
@@ -211,12 +231,14 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
         if (symbolTable.isDeclaredInCurrentScope(
             function->functionName))
         {
-            cout << "M002: Duplicate function or global "
-                 << "declaration '"
-                 << function->functionName
-                 << "' at line "
-                 << function->location.line
-                 << ".\n";
+            reportSemanticError(
+                ErrorCodes::M002,
+                "Duplicate function or global declaration '" +
+                string(function->functionName) + "'.",
+                function->location.line,
+                function->location.column,
+                function->functionName
+            );
 
             continue;
         }
@@ -273,10 +295,14 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
                 parameter.dataType,
                 function->location))
             {
-                cout << "M002: Duplicate parameter declaration '"
-                     << parameter.name
-                     << "' in function "
-                     << function->functionName << ".\n";
+                reportSemanticError(
+                    ErrorCodes::M002,
+                    "Duplicate parameter declaration '" + string(parameter.name) +
+                    "' in function '" + function->functionName + "'.",
+                    function->location.line,
+                    function->location.column,
+                    parameter.name
+                );
             }
         }
 
@@ -294,13 +320,14 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
         {
             if (!blockAlwaysReturns(function->body))
             {
-                cout << "M012: Function '"
-                     << function->functionName
-                     << "' may finish without returning a value at line "
-                     << function->location.line
-                     << ", column "
-                     << function->location.column
-                     << ".\n";
+                reportSemanticError(
+                    ErrorCodes::M012,
+                    "Function '" + string(function->functionName) +
+                    "' may finish without returning a value.",
+                    function->location.line,
+                    function->location.column,
+                    function->functionName
+                );
             }
         }
 
@@ -331,8 +358,13 @@ void SemanticAnalyzer::analyzeMainBlock(Program* program)
     // The main block is mandatory.
     if (program->mainBlock == nullptr)
     {
-        cout << "Program error: Mandatory maincharacter "
-             << "block is missing.\n";
+        reportSemanticError(
+            ErrorCodes::M018,
+            "Mandatory maincharacter block is missing.",
+            program->location.line,
+            program->location.column,
+            "maincharacter"
+        );
         return;
     }
 
@@ -495,7 +527,14 @@ void SemanticAnalyzer::analyzeVariableDeclaration(VariableDecl* declaration)
 
     if (symbolTable.isDeclaredInCurrentScope(declaration->name))
     {
-        //error
+        reportSemanticError(
+            ErrorCodes::M002,
+            "Duplicate variable declaration '" +
+            string(declaration->name) + "'.",
+            declaration->location.line,
+            declaration->location.column,
+            declaration->name
+        );
         return;
     }
 
@@ -510,7 +549,14 @@ void SemanticAnalyzer::analyzeVariableDeclaration(VariableDecl* declaration)
         {
             if (!areTypesCompatible(declaration->dataType, initType))
             {
-                //error add
+                reportSemanticError(
+                    ErrorCodes::M003,
+                    "Initializer type does not match the declared type of variable '" +
+                    string(declaration->name) + "'.",
+                    declaration->location.line,
+                    declaration->location.column,
+                    declaration->name
+                );
             }
             else
             {
@@ -536,7 +582,14 @@ void SemanticAnalyzer::analyzeConstantDeclaration(ConstantDecl* declaration)
 
     if (symbolTable.isDeclaredInCurrentScope(declaration->name))
     {
-        // error
+        reportSemanticError(
+            ErrorCodes::M002,
+            "Duplicate constant declaration '" +
+            string(declaration->name) + "'.",
+            declaration->location.line,
+            declaration->location.column,
+            declaration->name
+        );
         return;
     }
 
@@ -551,7 +604,14 @@ void SemanticAnalyzer::analyzeConstantDeclaration(ConstantDecl* declaration)
         {
             if (!areTypesCompatible(declaration->dataType, initType))
             {
-                // error
+                reportSemanticError(
+                    ErrorCodes::M003,
+                    "Initializer type does not match the declared type of constant '" +
+                    string(declaration->name) + "'.",
+                    declaration->location.line,
+                    declaration->location.column,
+                    declaration->name
+                );
             }
             else
             {
@@ -561,7 +621,14 @@ void SemanticAnalyzer::analyzeConstantDeclaration(ConstantDecl* declaration)
     }
     else
     {
-        //error
+        reportSemanticError(
+            ErrorCodes::M017,
+            "Constant '" + string(declaration->name) +
+            "' must have an initializer.",
+            declaration->location.line,
+            declaration->location.column,
+            declaration->name
+        );
     }
 
     symbolTable.insertConstant(
@@ -598,13 +665,13 @@ void SemanticAnalyzer::validateFunctionCall(
         functionSymbol == nullptr ||
         functionSymbol->kind != SYMBOL_FUNCTION)
     {
-        cout << "M008: Function '"
-             << call->functionName
-             << "' is not declared at line "
-             << call->location.line
-             << ", column "
-             << call->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M008,
+            "Function '" + string(call->functionName) + "' is not declared.",
+            call->location.line,
+            call->location.column,
+            call->functionName
+        );
 
         currentExprType = TYPE_EMPTY;
 
@@ -621,17 +688,16 @@ void SemanticAnalyzer::validateFunctionCall(
     // M009: Incorrect number of arguments.
     if (call->argumentCount != functionSymbol->parameterCount)
     {
-        cout << "M009: Function '"
-             << call->functionName
-             << "' expects "
-             << functionSymbol->parameterCount
-             << " argument(s), but "
-             << call->argumentCount
-             << " provided at line "
-             << call->location.line
-             << ", column "
-             << call->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M009,
+            "Function '" + string(call->functionName) +
+            "' expects " + to_string(functionSymbol->parameterCount) +
+            " argument(s), but " + to_string(call->argumentCount) +
+            " provided.",
+            call->location.line,
+            call->location.column,
+            call->functionName
+        );
     }
 
     // Evaluate and validate every supplied argument.
@@ -652,15 +718,15 @@ void SemanticAnalyzer::validateFunctionCall(
                 argumentType != expectedType)
             {
                 // M010: Function argument type mismatch.
-                cout << "M010: Argument "
-                     << (i + 1)
-                     << " of function '"
-                     << call->functionName
-                     << "' has an incorrect type at line "
-                     << call->location.line
-                     << ", column "
-                     << call->location.column
-                     << ".\n";
+                reportSemanticError(
+                    ErrorCodes::M010,
+                    "Argument " + to_string(i + 1) +
+                    " of function '" + call->functionName +
+                    "' has an incorrect type.",
+                    call->location.line,
+                    call->location.column,
+                    call->functionName
+                );
             }
         }
     }
@@ -699,16 +765,42 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
         Symbol* sym = nullptr;
         LookupStatus status = symbolTable.lookup(id->name, sym);
 
-        if (status == LOOKUP_NOT_FOUND || status == LOOKUP_INACCESSIBLE)
+        if (status == LOOKUP_NOT_FOUND)
         {
-            // Error M001 / M007
+            reportSemanticError(
+                ErrorCodes::M001,
+                "Undeclared variable '" + string(id->name) +
+                "' used in an expression.",
+                id->location.line,
+                id->location.column,
+                id->name
+            );
+            return;
+        }
+
+        if (status == LOOKUP_INACCESSIBLE)
+        {
+            reportSemanticError(
+                ErrorCodes::M007,
+                "Variable '" + string(id->name) +
+                "' is outside its accessible scope.",
+                id->location.line,
+                id->location.column,
+                id->name
+            );
             return;
         }
         if (!sym->initialized)
         {
-            // Error M015
+            reportSemanticError(
+                ErrorCodes::M015,
+                "Variable '" + string(id->name) +
+                "' is used before initialization.",
+                id->location.line,
+                id->location.column,
+                id->name
+            );
         }
-
         currentExprType = sym->dataType;
         return;
     }
@@ -735,7 +827,17 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
         }
         else
         {
-            // Error M004
+            string operatorName =
+                (unary->operation == OP_NEGATE) ? "-" : "not";
+
+            reportSemanticError(
+                ErrorCodes::M004,
+                "Invalid operand type for unary operator '" +
+                operatorName + "'.",
+                unary->location.line,
+                unary->location.column,
+                operatorName
+            );
         }
         return;
     }
@@ -768,7 +870,26 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
             }
             else
             {
-                // Error M004
+                string operatorName;
+
+                switch (op)
+                {
+                    case OP_ADD:      operatorName = "+"; break;
+                    case OP_SUBTRACT: operatorName = "-"; break;
+                    case OP_MULTIPLY: operatorName = "*"; break;
+                    case OP_DIVIDE:   operatorName = "/"; break;
+                    case OP_MODULUS:  operatorName = "%"; break;
+                    default:          operatorName = "arithmetic"; break;
+                }
+
+                reportSemanticError(
+                    ErrorCodes::M004,
+                    "Invalid operand types for arithmetic operator '" +
+                    operatorName + "'.",
+                    bin->location.line,
+                    bin->location.column,
+                    operatorName
+                );
             }
         }
         // Relational (<, <=, >, >=) -> same numeric type, returns TYPE_VIBECHECK
@@ -781,7 +902,25 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
             }
             else
             {
-                // Error M004
+                string operatorName;
+
+                switch (op)
+                {
+                    case OP_LESS:          operatorName = "<"; break;
+                    case OP_LESS_EQUAL:    operatorName = "<="; break;
+                    case OP_GREATER:       operatorName = ">"; break;
+                    case OP_GREATER_EQUAL: operatorName = ">="; break;
+                    default:               operatorName = "relational"; break;
+                }
+
+                reportSemanticError(
+                    ErrorCodes::M004,
+                    "Invalid operand types for relational operator '" +
+                    operatorName + "'.",
+                    bin->location.line,
+                    bin->location.column,
+                    operatorName
+                );
             }
         }
         // Equality (==, !=) -> matching types, returns TYPE_VIBECHECK
@@ -793,7 +932,17 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
             }
             else
             {
-                // Error M004
+                string operatorName =
+                    (op == OP_EQUAL) ? "==" : "!=";
+
+                reportSemanticError(
+                    ErrorCodes::M004,
+                    "Invalid operand types for equality operator '" +
+                    operatorName + "'.",
+                    bin->location.line,
+                    bin->location.column,
+                    operatorName
+                );
             }
         }
         // Logical (and, or) -> truth types (VIBECHECK), returns TYPE_VIBECHECK
@@ -805,7 +954,17 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
             }
             else
             {
-                // Error M004
+                string operatorName =
+                    (op == OP_AND) ? "and" : "or";
+
+                reportSemanticError(
+                    ErrorCodes::M004,
+                    "Invalid operand types for logical operator '" +
+                    operatorName + "'.",
+                    bin->location.line,
+                    bin->location.column,
+                    operatorName
+                );
             }
         }
         return;
@@ -832,13 +991,14 @@ void SemanticAnalyzer::analyzeExpression(Expr* expression)
             functionSymbol->kind == SYMBOL_FUNCTION &&
             functionSymbol->returnType == TYPE_EMPTY)
         {
-            cout << "M013: Empty function '"
-                 << call->functionName
-                 << "' cannot be used as an expression at line "
-                 << call->location.line
-                 << ", column "
-                 << call->location.column
-                 << ".\n";
+            reportSemanticError(
+                ErrorCodes::M013,
+                "Empty function '" + string(call->functionName) +
+                "' cannot be used as an expression.",
+                call->location.line,
+                call->location.column,
+                call->functionName
+            );
 
             currentExprType = TYPE_EMPTY;
         }
@@ -864,17 +1024,38 @@ void SemanticAnalyzer::analyzeAssignment(AssignmentStmt* statement)
 
     if (status == LOOKUP_NOT_FOUND)
     {
-        // error
+        reportSemanticError(
+            ErrorCodes::M001,
+            "Undeclared variable '" + string(statement->variableName) +
+            "' used as an assignment target.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
         return;
     }
     if (status == LOOKUP_INACCESSIBLE)
     {
-        // error
+        reportSemanticError(
+            ErrorCodes::M007,
+            "Variable '" + string(statement->variableName) +
+            "' is outside its accessible scope.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
         return;
     }
     if (!target->isMutable || target->kind == SYMBOL_CONSTANT)
     {
-        // error
+        reportSemanticError(
+            ErrorCodes::M006,
+            "Cannot assign a new value to constant or immutable identifier '" +
+            string(statement->variableName) + "'.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
         return;
     }
 
@@ -885,7 +1066,14 @@ void SemanticAnalyzer::analyzeAssignment(AssignmentStmt* statement)
     {
         if (!areTypesCompatible(target->dataType, rhsType))
         {
-            //error
+            reportSemanticError(
+                ErrorCodes::M003,
+                "Cannot assign a value of an incompatible type to variable '" +
+                string(statement->variableName) + "'.",
+                statement->location.line,
+                statement->location.column,
+                statement->variableName
+            );
             return;
         }
 
@@ -912,20 +1100,10 @@ void SemanticAnalyzer::analyzePrintStatement(
 
     DataType outputType = currentExprType;
 
-    // TYPE_EMPTY means that the expression did not
-    // produce a valid printable value.
     if (isEmptyType(outputType))
     {
-        cout << "Output error: spilltea requires a valid "
-             << "printable expression at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
-
         return;
     }
-
     // Supported printable types:
     // WHOLE, DECIMAL, VIBECHECK, LETTER and TEXT.
     if (outputType != TYPE_WHOLE &&
@@ -966,13 +1144,14 @@ void SemanticAnalyzer::analyzeInputStatement(
     // M001: Identifier was never declared.
     if (status == LOOKUP_NOT_FOUND)
     {
-        cout << "M001: Undeclared variable '"
-             << statement->variableName
-             << "' used in lockin at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M001,
+            "Undeclared variable '" + string(statement->variableName) +
+            "' used in lockin.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
 
         return;
     }
@@ -980,13 +1159,14 @@ void SemanticAnalyzer::analyzeInputStatement(
     // M007: Identifier was declared in an inaccessible scope.
     if (status == LOOKUP_INACCESSIBLE)
     {
-        cout << "M007: Variable '"
-             << statement->variableName
-             << "' is outside its accessible scope at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M007,
+            "Variable '" + string(statement->variableName) +
+            "' is outside its accessible scope.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
 
         return;
     }
@@ -1000,14 +1180,14 @@ void SemanticAnalyzer::analyzeInputStatement(
     if (target->kind == SYMBOL_CONSTANT ||
         !target->isMutable)
     {
-        cout << "M006: Cannot use lockin with constant or "
-             << "immutable identifier '"
-             << statement->variableName
-             << "' at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M006,
+            "Cannot use lockin with constant or immutable identifier '" +
+            string(statement->variableName) + "'.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
 
         return;
     }
@@ -1087,12 +1267,13 @@ void SemanticAnalyzer::analyzeReturnStatement(
         analyzeExpression(statement->returnValue);
 
         // M013: EMPTY function cannot return a value.
-        cout << "M013: EMPTY function cannot return "
-             << "a value at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M013,
+            "EMPTY function cannot return a value.",
+            statement->location.line,
+            statement->location.column,
+            "deliver"
+        );
 
         return;
     }
@@ -1101,12 +1282,13 @@ void SemanticAnalyzer::analyzeReturnStatement(
     if (statement->returnValue == nullptr)
     {
         // M012: Required return value is missing.
-        cout << "M012: Non-empty function requires "
-             << "a return value at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M012,
+            "Non-empty function requires a return value.",
+            statement->location.line,
+            statement->location.column,
+            "deliver"
+        );
 
         return;
     }
@@ -1120,12 +1302,13 @@ void SemanticAnalyzer::analyzeReturnStatement(
     if (!isEmptyType(actualType) &&
         actualType != currentFunctionReturnType)
     {
-        cout << "M011: Return type does not match "
-             << "the function's declared return type at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M011,
+            "Return type does not match the function's declared return type.",
+            statement->location.line,
+            statement->location.column,
+            "deliver"
+        );
     }
 }
 // ==========================================
@@ -1225,12 +1408,13 @@ void SemanticAnalyzer::analyzeIfStatement(IfStmt* statement)
     if (!isEmptyType(conditionType) &&
         !isTruthType(conditionType))
     {
-        cout << "M005: Conditional statement "
-             << "requires a truth condition at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M005,
+            "Conditional statement requires a truth condition.",
+            statement->location.line,
+            statement->location.column,
+            "clockit"
+        );
     }
 
 
@@ -1277,12 +1461,13 @@ void SemanticAnalyzer::analyzeWhileStatement(WhileStmt* statement)
     if (!isEmptyType(conditionType) &&
         !isTruthType(conditionType))
     {
-        cout << "M005: While loop condition must be "
-             << "a truth value at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M005,
+            "While loop condition must be a truth value.",
+            statement->location.line,
+            statement->location.column,
+            "aurafarming"
+        );
     }
 
     // 3. Enter the loop context.
@@ -1321,24 +1506,25 @@ void SemanticAnalyzer::analyzeForStatement(ForStmt* statement)
     if (!isEmptyType(startType) &&
         startType != TYPE_WHOLE)
     {
-        cout << "Loop error: Starting value of grindset "
-             << "must be TYPE_WHOLE at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M016,
+            "Starting value of grindset must be TYPE_WHOLE.",
+            statement->location.line,
+            statement->location.column,
+            "grindset"
+        );
     }
-
     // 4. Validate the ending expression.
     if (!isEmptyType(endType) &&
         endType != TYPE_WHOLE)
     {
-        cout << "Loop error: Ending value of grindset "
-             << "must be TYPE_WHOLE at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M016,
+            "Ending value of grindset must be TYPE_WHOLE.",
+            statement->location.line,
+            statement->location.column,
+            "grindset"
+        );
     }
 
     // 5. Create a separate loop scope.
@@ -1348,17 +1534,30 @@ void SemanticAnalyzer::analyzeForStatement(ForStmt* statement)
         return;
     }
 
-    // 6. Insert the loop variable as an initialized
-    //    local variable of type TYPE_WHOLE.
-    if (!symbolTable.insertVariable(
+    // 6. Check whether the loop variable is already
+    //    declared in the current loop scope.
+    if (symbolTable.isDeclaredInCurrentScope(
+        statement->variableName))
+    {
+        reportSemanticError(
+            ErrorCodes::M002,
+            "Duplicate loop variable declaration '" +
+            string(statement->variableName) + "'.",
+            statement->location.line,
+            statement->location.column,
+            statement->variableName
+        );
+    }
+    else if (!symbolTable.insertVariable(
         statement->variableName,
         TYPE_WHOLE,
         true,
         statement->location))
     {
         cout << "Loop error: Could not declare loop variable '"
-             << statement->variableName << "'.\n";
+            << statement->variableName << "'.\n";
     }
+
 
     // 7. Enter the active loop context.
     loopDepth++;
@@ -1386,12 +1585,13 @@ void SemanticAnalyzer::analyzeBreakStatement(BreakStmt* statement)
     // dip is only valid inside a loop.
     if (loopDepth <= 0)
     {
-        cout << "M014: 'dip' can only be used "
-             << "inside a loop at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M014,
+            "'dip' can only be used inside a loop.",
+            statement->location.line,
+            statement->location.column,
+            "dip"
+        );
     }
 }
 // =========================================
@@ -1407,12 +1607,13 @@ void SemanticAnalyzer::analyzeContinueStatement(ContinueStmt* statement)
     // skip is only valid inside a loop.
     if (loopDepth <= 0)
     {
-        cout << "M014: 'skip' can only be used "
-             << "inside a loop at line "
-             << statement->location.line
-             << ", column "
-             << statement->location.column
-             << ".\n";
+        reportSemanticError(
+            ErrorCodes::M014,
+            "'skip' can only be used inside a loop.",
+            statement->location.line,
+            statement->location.column,
+            "skip"
+        );
     }
 }
 // ==========================================
