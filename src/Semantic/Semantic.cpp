@@ -628,6 +628,7 @@ void SemanticAnalyzer::analyzeReturnStatement(
 // =========================================
 
 
+
 void SemanticAnalyzer::analyzeIfStatement(IfStmt* statement)
 {
     if (statement == nullptr)
@@ -635,15 +636,43 @@ void SemanticAnalyzer::analyzeIfStatement(IfStmt* statement)
         return;
     }
 
-    // Analyze condition in the current scope.
+    // =====================================
+    // 1. VALIDATE THE CONDITION
+    // =====================================
+
     analyzeExpression(statement->condition);
 
-    // Then block gets its own scope.
+    // Store the resulting expression type.
+    DataType conditionType = currentExprType;
+
+    // Check whether the condition is a truth value.
+    if (!isEmptyType(conditionType) &&
+        !isTruthType(conditionType))
+    {
+        cout << "M005: Conditional statement "
+             << "requires a truth condition at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+
+    // =====================================
+    // 2. ANALYZE THE THEN BLOCK
+    // =====================================
+
+    // The then block gets its own scope.
     analyzeBlock(statement->thenBlock, true);
 
-    // Else block gets its own scope.
+
+    // =====================================
+    // 3. ANALYZE THE OPTIONAL ELSE BLOCK
+    // =====================================
+
     if (statement->elseBlock != nullptr)
     {
+        // The else block gets a separate scope.
         analyzeBlock(statement->elseBlock, true);
     }
 }
