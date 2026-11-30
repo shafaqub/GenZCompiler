@@ -40,8 +40,10 @@ private:
     // Safe EOF token if token access goes out of bounds
     Token eofToken;
     // Expression parsing helpers
+    // Expression parsing helpers
     Expr* parseLogicalOr();
     Expr* parseLogicalAnd();
+    Expr* parseNotExpression();
     Expr* parseEquality();
     Expr* parseComparison();
     Expr* parseTerm();
