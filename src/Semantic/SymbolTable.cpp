@@ -420,7 +420,28 @@ LookupStatus SymbolTable::lookup(
 
     return LOOKUP_NOT_FOUND;
 }
+// SYMBOL LOOKUP GLOBAL
+LookupStatus SymbolTable::lookupGlobal(
+    const char* name,
+    Symbol*& result)
+{
+    result = nullptr;
 
+    if (name == nullptr)
+    {
+        return LOOKUP_NOT_FOUND;
+    }
+
+    // Scope 0 is the global scope.
+    result = searchInScope(0, name);
+
+    if (result != nullptr)
+    {
+        return LOOKUP_FOUND;
+    }
+
+    return LOOKUP_NOT_FOUND;
+}
 bool SymbolTable::markInitialized(const char* name)
 {
     if (name == nullptr)
