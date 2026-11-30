@@ -14,10 +14,17 @@ private:
     SymbolTable symbolTable;
     DataType currentExprType;
 
+    // Tracks how many loops are currently active.
+    int loopDepth;
+    DataType currentFunctionReturnType;
+    bool analyzingFunction;
+
     // Main AST traversal functions
     void analyzeGlobalDeclarations(Program* program);
     void analyzeFunctions(Program* program);
     void analyzeMainBlock(Program* program);
+    void analyzeBreakStatement(BreakStmt* statement);
+    void analyzeContinueStatement(ContinueStmt* statement);
 
     // Block and statement traversal
     void analyzeBlock(BlockStmt* block, bool createScope = true);
@@ -47,6 +54,12 @@ private:
     void analyzePrintStatement(PrintStmt* statement);
     void analyzeFunctionCallStatement(ExprStmt* statement);
     void analyzeReturnStatement(ReturnStmt* statement);
+    // Function-call validation
+    void validateFunctionCall(FunctionCallExpr* call);
+
+    // Return-path validation
+    bool blockAlwaysReturns(BlockStmt* block);
+    bool statementAlwaysReturns(Stmt* statement);
 
 public:
 
