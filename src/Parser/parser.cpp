@@ -316,9 +316,8 @@ Expr* Parser::parseExpression()
     return parseLogicalOr();
 }
 
-
 // =========================================
-// LOGICAL OR
+// LOGICAL OR - LOWEST PRECEDENCE
 // =========================================
 
 Expr* Parser::parseLogicalOr()
@@ -333,6 +332,7 @@ Expr* Parser::parseLogicalOr()
         Expr* right = parseLogicalAnd();
 
         BinaryExpr* node = new BinaryExpr();
+
         node->left = expression;
         node->right = right;
         node->operation = OP_OR;
@@ -350,16 +350,17 @@ Expr* Parser::parseLogicalOr()
 
 Expr* Parser::parseLogicalAnd()
 {
-    Expr* expression = parseEquality();
+    Expr* expression = parseNotExpression();
 
     while (check(TokenType::LOGICAL_OPERATOR) &&
            current().lexeme == "and")
     {
         advance();
 
-        Expr* right = parseEquality();
+        Expr* right = parseNotExpression();
 
         BinaryExpr* node = new BinaryExpr();
+
         node->left = expression;
         node->right = right;
         node->operation = OP_AND;
@@ -369,12 +370,29 @@ Expr* Parser::parseLogicalAnd()
 
     return expression;
 }
+// =========================================
+// NOT OPERATORS - RIGHT ASSOCIATIVE
+// =========================================
+Expr* Parser::parseNotExpression()
+{
+    if (check(TokenType::LOGICAL_OPERATOR) &&
+        current().lexeme == "not")
+    {
+        advance();
 
+        UnaryExpr* node = new UnaryExpr();
 
+        node->operation = OP_NOT;
+        node->operand = parseNotExpression();
+
+        return node;
+    }
+
+    return parseEquality();
+}
 // =========================================
 // EQUALITY OPERATORS
 // =========================================
-
 Expr* Parser::parseEquality()
 {
     Expr* expression = parseComparison();
@@ -386,6 +404,7 @@ Expr* Parser::parseEquality()
         Expr* right = parseComparison();
 
         BinaryExpr* node = new BinaryExpr();
+
         node->left = expression;
         node->right = right;
 
@@ -416,6 +435,7 @@ Expr* Parser::parseComparison()
         Expr* right = parseTerm();
 
         BinaryExpr* node = new BinaryExpr();
+
         node->left = expression;
         node->right = right;
 
@@ -455,6 +475,7 @@ Expr* Parser::parseTerm()
         Expr* right = parseFactor();
 
         BinaryExpr* node = new BinaryExpr();
+
         node->left = expression;
         node->right = right;
 
@@ -468,7 +489,6 @@ Expr* Parser::parseTerm()
 
     return expression;
 }
-
 
 // =========================================
 // MULTIPLICATION, DIVISION, MODULUS
@@ -488,6 +508,7 @@ Expr* Parser::parseFactor()
         Expr* right = parseUnary();
 
         BinaryExpr* node = new BinaryExpr();
+
         node->left = expression;
         node->right = right;
 
@@ -506,9 +527,8 @@ Expr* Parser::parseFactor()
     return expression;
 }
 
-
 // =========================================
-// UNARY OPERATORS
+// UNARY OPERATORS - HIGHEST PRECENDENCE
 // =========================================
 
 Expr* Parser::parseUnary()
@@ -519,19 +539,8 @@ Expr* Parser::parseUnary()
         advance();
 
         UnaryExpr* node = new UnaryExpr();
+
         node->operation = OP_NEGATE;
-        node->operand = parseUnary();
-
-        return node;
-    }
-
-    if (check(TokenType::LOGICAL_OPERATOR) &&
-        current().lexeme == "not")
-    {
-        advance();
-
-        UnaryExpr* node = new UnaryExpr();
-        node->operation = OP_NOT;
         node->operand = parseUnary();
 
         return node;
