@@ -12,6 +12,7 @@ using namespace std;
 SemanticAnalyzer::SemanticAnalyzer()
 {
     currentExprType = TYPE_EMPTY;
+    loopDepth = 0;
 }
 
 
@@ -246,14 +247,25 @@ void SemanticAnalyzer::analyzeStatement(Stmt* statement)
         analyzeForStatement(node);
     }
 
+    else if (BreakStmt* node =
+        dynamic_cast<BreakStmt*>(statement))
+    {
+        analyzeBreakStatement(node);
+    }
+
+    else if (ContinueStmt* node =
+        dynamic_cast<ContinueStmt*>(statement))
+    {
+        analyzeContinueStatement(node);
+    }
+
+
     else if (BlockStmt* node =
         dynamic_cast<BlockStmt*>(statement))
     {
         analyzeBlock(node);
     }
-
-    // BreakStmt and ContinueStmt will be
-    // handled during control-flow validation.
+    
 }
 
 // ==========================================
@@ -662,10 +674,31 @@ void SemanticAnalyzer::analyzeWhileStatement(WhileStmt* statement)
         return;
     }
 
+    // 1. Evaluate the while-loop condition.
     analyzeExpression(statement->condition);
 
-    // While body gets its own scope.
+    DataType conditionType = currentExprType;
+
+    // 2. Check whether the condition is a truth value.
+    if (!isEmptyType(conditionType) &&
+        !isTruthType(conditionType))
+    {
+        cout << "M005: While loop condition must be "
+             << "a truth value at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+    // 3. Enter the loop context.
+    loopDepth++;
+
+    // 4. Analyze the loop body in its own scope.
     analyzeBlock(statement->body, true);
+
+    // 5. Exit the loop context.
+    loopDepth--;
 }
 
 
@@ -681,34 +714,113 @@ void SemanticAnalyzer::analyzeForStatement(ForStmt* statement)
         return;
     }
 
-    // Evaluate the starting and ending expressions
-    // in the enclosing scope.
+    // 1. Evaluate the starting expression.
     analyzeExpression(statement->startExpression);
+
+    DataType startType = currentExprType;
+
+    // 2. Evaluate the ending expression.
     analyzeExpression(statement->endExpression);
 
-    // Create loop scope.
+    DataType endType = currentExprType;
+
+    // 3. Validate the starting expression.
+    if (!isEmptyType(startType) &&
+        startType != TYPE_WHOLE)
+    {
+        cout << "Loop error: Starting value of grindset "
+             << "must be TYPE_WHOLE at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+    // 4. Validate the ending expression.
+    if (!isEmptyType(endType) &&
+        endType != TYPE_WHOLE)
+    {
+        cout << "Loop error: Ending value of grindset "
+             << "must be TYPE_WHOLE at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+
+    // 5. Create a separate loop scope.
     if (!symbolTable.enterScope())
     {
         cout << "Maximum scope limit reached.\n";
         return;
     }
 
-    // Insert loop variable as an initialized whole.
-    symbolTable.insertVariable(
+    // 6. Insert the loop variable as an initialized
+    //    local variable of type TYPE_WHOLE.
+    if (!symbolTable.insertVariable(
         statement->variableName,
         TYPE_WHOLE,
         true,
-        statement->location
-    );
+        statement->location))
+    {
+        cout << "Loop error: Could not declare loop variable '"
+             << statement->variableName << "'.\n";
+    }
 
-    // Analyze body in the loop scope.
+    // 7. Enter the active loop context.
+    loopDepth++;
+
+    // 8. Analyze the loop body in the loop scope.
     analyzeBlock(statement->body, false);
 
-    // Leave loop scope.
+    // 9. Leave the active loop context.
+    loopDepth--;
+
+    // 10. Exit the loop scope.
     symbolTable.exitScope();
 }
+// =========================================
+// 18. BREAK STATEMENT
+// =========================================
+void SemanticAnalyzer::analyzeBreakStatement(BreakStmt* statement)
+{
+    if (statement == nullptr)
+    {
+        return;
+    }
 
+    // dip is only valid inside a loop.
+    if (loopDepth <= 0)
+    {
+        cout << "M014: 'dip' can only be used "
+             << "inside a loop at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+}
+// =========================================
+// 19. CONTINUE STATEMENT
+// =========================================
+void SemanticAnalyzer::analyzeContinueStatement(ContinueStmt* statement)
+{
+    if (statement == nullptr)
+    {
+        return;
+    }
 
+    // skip is only valid inside a loop.
+    if (loopDepth <= 0)
+    {
+        cout << "M014: 'skip' can only be used "
+             << "inside a loop at line "
+             << statement->location.line
+             << ", column "
+             << statement->location.column
+             << ".\n";
+    }
+}
 // ==========================================
 // SECTION 5: TYPE-CHECKING UTILITIES
 // ==========================================
