@@ -177,7 +177,10 @@ public:
         const char* name,
         Symbol*& result
     );
-
+    LookupStatus lookupGlobal(
+        const char* name,
+        Symbol*& result
+    );
     // Marks an existing symbol as initialized (e.g., after valid assignment)
     bool markInitialized(const char* name);
 
