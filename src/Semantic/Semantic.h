@@ -14,6 +14,9 @@ private:
     SymbolTable symbolTable;
     DataType currentExprType;
 
+    // Tracks how many loops are currently active.
+    int loopDepth;
+
     // Main AST traversal functions
     void analyzeGlobalDeclarations(Program* program);
     void analyzeFunctions(Program* program);
@@ -40,6 +43,8 @@ private:
     void analyzeIfStatement(IfStmt* statement);
     void analyzeWhileStatement(WhileStmt* statement);
     void analyzeForStatement(ForStmt* statement);
+    void analyzeBreakStatement(BreakStmt* statement);
+    void analyzeContinueStatement(ContinueStmt* statement);
 
     // Other statement analysis
     void analyzeAssignment(AssignmentStmt* statement);
