@@ -1,7 +1,7 @@
 
 #include "Semantic.h"
 #include <iostream>
-
+#include <cstring>
 using namespace std;
 
 
@@ -62,12 +62,22 @@ void SemanticAnalyzer::analyzeGlobalDeclarations(
 // =========================================
 
 
+
 void SemanticAnalyzer::analyzeFunctions(Program* program)
 {
     if (program == nullptr)
     {
         return;
     }
+
+    // Stores which function declarations were
+    // successfully registered.
+    bool registered[MAX_FUNCTIONS] = { false };
+
+
+    // =================================================
+    // PASS 1: REGISTER ALL FUNCTION SIGNATURES
+    // =================================================
 
     for (int i = 0; i < program->functionCount; i++)
     {
@@ -78,32 +88,179 @@ void SemanticAnalyzer::analyzeFunctions(Program* program)
             continue;
         }
 
-        // Create a separate function scope.
-        if (!symbolTable.enterScope())
+        bool validFunction = true;
+
+        // 1. Validate function name.
+        if (function->functionName[0] == '\0')
         {
-            cout << "Maximum scope limit reached.\n";
-            return;
+            cout << "Function error: Function name cannot "
+                 << "be empty at line "
+                 << function->location.line
+                 << ".\n";
+
+            validFunction = false;
         }
 
-        // Insert function parameters.
+        // 2. Validate parameter count.
+        if (function->parameterCount < 0 ||
+            function->parameterCount > MAX_PARAMETERS ||
+            function->parameterCount > MAX_FUNCTION_PARAMETERS)
+        {
+            cout << "Function error: Invalid parameter count "
+                 << "for function "
+                 << function->functionName << ".\n";
+
+            validFunction = false;
+        }
+
+        // 3. Validate return type.
+        if (function->returnType < TYPE_WHOLE ||
+            function->returnType > TYPE_EMPTY)
+        {
+            cout << "Function error: Invalid return type "
+                 << "for function "
+                 << function->functionName << ".\n";
+
+            validFunction = false;
+        }
+
+        // 4. Validate parameter names and types.
+        if (function->parameterCount >= 0 &&
+            function->parameterCount <= MAX_PARAMETERS &&
+            function->parameterCount <= MAX_FUNCTION_PARAMETERS)
+        {
+            for (int j = 0; j < function->parameterCount; j++)
+            {
+                Parameter& parameter = function->parameters[j];
+
+                // Check for an empty parameter name.
+                if (parameter.name[0] == '\0')
+                {
+                    cout << "Function error: Empty parameter "
+                         << "name in function "
+                         << function->functionName << ".\n";
+
+                    validFunction = false;
+                }
+
+                // Check whether the parameter type is valid.
+                if (parameter.dataType < TYPE_WHOLE ||
+                    parameter.dataType > TYPE_EMPTY)
+                {
+                    cout << "Function error: Invalid parameter "
+                         << "type in function "
+                         << function->functionName << ".\n";
+
+                    validFunction = false;
+                }
+
+                // Check for duplicate parameter names.
+                for (int k = 0; k < j; k++)
+                {
+                    if (strcmp(
+                        parameter.name,
+                        function->parameters[k].name) == 0)
+                    {
+                        cout << "M002: Duplicate parameter name '"
+                             << parameter.name
+                             << "' in function "
+                             << function->functionName
+                             << " at line "
+                             << function->location.line
+                             << ".\n";
+
+                        validFunction = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Do not register an invalid function declaration.
+        if (!validFunction)
+        {
+            continue;
+        }
+
+        // 5. Check whether the function name already exists
+        //    in the global scope.
+        if (symbolTable.isDeclaredInCurrentScope(
+            function->functionName))
+        {
+            cout << "M002: Duplicate function or global "
+                 << "declaration '"
+                 << function->functionName
+                 << "' at line "
+                 << function->location.line
+                 << ".\n";
+
+            continue;
+        }
+
+        // 6. Insert the complete function signature.
+        if (symbolTable.insertFunction(function))
+        {
+            registered[i] = true;
+        }
+        else
+        {
+            cout << "Function error: Could not register function "
+                 << function->functionName << ".\n";
+        }
+    }
+
+
+    // =================================================
+    // PASS 2: ANALYZE FUNCTION BODIES
+    // =================================================
+
+    for (int i = 0; i < program->functionCount; i++)
+    {
+        // Analyze only successfully registered functions.
+        if (!registered[i])
+        {
+            continue;
+        }
+
+        FunctionDecl* function = program->functions[i];
+
+        if (function == nullptr)
+        {
+            continue;
+        }
+
+        // 1. Create a separate function scope.
+        if (!symbolTable.enterScope())
+        {
+            cout << "Maximum scope limit reached while "
+                 << "analyzing function "
+                 << function->functionName << ".\n";
+
+            continue;
+        }
+
+        // 2. Insert function parameters into this scope.
         for (int j = 0; j < function->parameterCount; j++)
         {
             Parameter& parameter = function->parameters[j];
 
-           if (!symbolTable.isDeclaredInCurrentScope(parameter.name))
+            if (!symbolTable.insertParameter(
+                parameter.name,
+                parameter.dataType,
+                function->location))
             {
-                symbolTable.insertParameter(
-                    parameter.name,
-                    parameter.dataType,
-                    function->location
-                );
+                cout << "M002: Duplicate parameter declaration '"
+                     << parameter.name
+                     << "' in function "
+                     << function->functionName << ".\n";
+            }
         }
-    }
-        // Analyze the function body without
-        // creating another scope.
+
+        // 3. Analyze the function body using the
+        //    already-created function scope.
         analyzeBlock(function->body, false);
 
-        // Leave function scope.
+        // 4. Exit the function scope.
         symbolTable.exitScope();
     }
 }
